@@ -49,6 +49,7 @@ import { useSentenceSelect } from '@/hooks/useSentenceSelect'
 import { RATES, speechSupported, useSpeech } from '@/hooks/useSpeech'
 import { getBook, getState, markOpened, saveState } from '@/lib/db'
 import { downloadDictionary } from '@/lib/dictionary'
+import { holdBook } from '@/lib/drive/lock'
 import {
   buildPosts,
   buildSegments,
@@ -111,15 +112,19 @@ export default function Reader() {
   useEffect(() => {
     let live = true
     // a sync link opened before this book was added takes effect now
-    const synced = takePendingSync(id).catch(() => null)
-    void Promise.all([getBook(id), synced.then(() => getState(id)), synced]).then(([b, s, p]) => {
+    // held while the book is open, so a place arriving from Drive isn't saved under this page and then overwritten
+    const { held, release } = holdBook(id)
+    const synced = held.then(() => takePendingSync(id)).catch(() => null)
+    void Promise.all([held.then(() => getBook(id)), synced.then(() => getState(id)), synced]).then(([b, s, p]) => {
       if (!live) return
       setLoaded({ id, book: b, saved: s ?? { seg: 0, likes: [], marks: [] } })
       if (b) void markOpened(id)
+      else release()
       if (b && p) toast(`Picked up at ${p.pct}%`, { description: 'From your other device.' })
     })
     return () => {
       live = false
+      release()
     }
   }, [id])
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Archive,
   Download,
+  FileDown,
   HardDrive,
   MoreHorizontal,
   Pencil,
@@ -14,6 +15,7 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
+import { cloudLabel, DriveCard } from '@/components/DriveCard'
 import { Fab } from '@/components/Fab'
 import { Home, inProgress } from '@/components/Home'
 import { useImporter } from '@/components/Importer'
@@ -47,6 +49,7 @@ import {
   storageInfo,
   type StorageInfo,
 } from '@/lib/db'
+import { forgetInDrive, originalOf, useCloud } from '@/lib/drive/cloud'
 import { hash } from '@/lib/parse/html'
 import { GOAL, useStreak } from '@/lib/streak'
 import type { SyncPayload } from '@/lib/sync'
@@ -135,6 +138,12 @@ function BookRow({
               Continue on another device
             </DropdownMenuItem>
           )}
+          {book.format !== 'sample' && (
+            <DropdownMenuItem onSelect={() => void saveOriginal(book)}>
+              <FileDown />
+              Download original file
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem variant="destructive" onSelect={() => onDelete(book)}>
             <Trash2 />
             Delete from library
@@ -143,6 +152,25 @@ function BookRow({
       </DropdownMenu>
     </div>
   )
+}
+
+/** Downloads the EPUB or PDF a book came from. */
+async function saveOriginal(b: BookMeta) {
+  const t = toast.loading(`Getting the file of ${b.title}…`)
+  try {
+    const o = await originalOf(b.id)
+    if (!o)
+      return void toast.error('The original file was not kept', {
+        id: t,
+        description: 'It was added before DoomReader did that. Add the file again to save it.',
+      })
+    const { saveFile } = await import('@/lib/backup')
+    saveFile(o.file, o.name)
+    toast.success('Original file downloaded', { id: t, description: o.name })
+  } catch (e) {
+    console.error(e)
+    toast.error('Could not get the original file', { id: t, description: 'Check your connection and try again.' })
+  }
 }
 
 /** A new title for a book, with the file's own title one tap away once it has been renamed. `book` is null while closed. */
@@ -274,8 +302,7 @@ function BackupCard({ busy, onBackUp, onRestore }: { busy: boolean; onBackUp: ()
   return (
     <div className="rounded-2xl border p-3">
       <p className="mb-2 text-foreground">
-        Your books live only in this browser. Download a backup to keep them safe, or to move your library, notes and
-        place to another device.
+        Download your library, notes and place as one file, to keep a copy yourself or to move to another device.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" className="rounded-full font-bold" onClick={onBackUp} disabled={busy}>
@@ -376,9 +403,11 @@ function StorageFooter({
   info,
   onPersist,
   backup,
+  cloud,
 }: {
   info: StorageInfo | null
   onPersist: () => void
+  cloud: boolean
   backup: React.ReactNode
 }) {
   if (!info?.supported) return <div className="grid gap-3 px-safe py-6 text-[13px]">{backup}</div>
@@ -387,8 +416,8 @@ function StorageFooter({
       <div className="flex items-center gap-2">
         <HardDrive className="size-4 shrink-0" />
         <span>
-          {bytes(info.usage)} used on this device{info.quota ? ` of ${bytes(info.quota)} available` : ''}. Books never
-          leave this browser.
+          {bytes(info.usage)} used on this device{info.quota ? ` of ${bytes(info.quota)} available` : ''}.{' '}
+          {cloud ? 'Books are also kept in your Google Drive.' : 'Books never leave this browser.'}
         </span>
       </div>
       {info.persisted ? (
@@ -435,6 +464,7 @@ export default function Library() {
     setSyncing({ id: b.id, title: b.title, pct: b.progress, state })
   }
   const backup = useBackup()
+  const cloud = useCloud()
   const { view } = usePrefs()
   // with no books there is nothing to preview: the library's own empty state says what to do
   const home = view === 'home' && !!books?.length
@@ -480,6 +510,7 @@ export default function Library() {
                 : home
                   ? `${books.filter(inProgress).length} in progress`
                   : `${books.length} ${books.length === 1 ? 'book' : 'books'}`}
+              {cloud.connected && ` · ${cloudLabel(cloud)}`}
             </div>
           </div>
           {install && (
@@ -555,8 +586,12 @@ export default function Library() {
             <StorageFooter
               info={info}
               onPersist={persist}
+              cloud={cloud.connected}
               backup={
-                <BackupCard busy={backup.busy} onBackUp={() => void backup.backUp()} onRestore={backup.pickRestore} />
+                <>
+                  <DriveCard />
+                  <BackupCard busy={backup.busy} onBackUp={() => void backup.backUp()} onRestore={backup.pickRestore} />
+                </>
               }
             />
           </>
@@ -569,8 +604,10 @@ export default function Library() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this book?</AlertDialogTitle>
             <AlertDialogDescription>
-              {toDelete?.title} and your place, likes and bookmarks in it will be removed from this device. You can add
-              the file again later.
+              {toDelete?.title} and your place, likes and bookmarks in it will be removed from this device.{' '}
+              {cloud.connected
+                ? "Its copy in Google Drive moves to Drive's trash, where it stays for 30 days."
+                : 'You can add the file again later.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -579,7 +616,9 @@ export default function Library() {
               className="rounded-full bg-destructive font-bold text-white hover:bg-destructive/90"
               onClick={() => {
                 if (!toDelete) return
-                void deleteBook(toDelete.id).then(() => toast(`Deleted ${toDelete.title}`))
+                void forgetInDrive(toDelete.id)
+                  .then(() => deleteBook(toDelete.id))
+                  .then(() => toast(`Deleted ${toDelete.title}`))
               }}
             >
               Delete

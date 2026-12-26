@@ -7,6 +7,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { usePrefs } from '@/hooks/prefs'
 import { useTabIdentity } from '@/hooks/useTabIdentity'
 import { listBooks } from '@/lib/db'
+import { startCloud } from '@/lib/drive/cloud'
 import { useStreak } from '@/lib/streak'
 import { setStreakBadge, startWidgets } from '@/lib/widgets'
 import Library from '@/pages/Library'
@@ -19,6 +20,7 @@ function Layout() {
   const { streakBadge } = usePrefs()
   const { count } = useStreak()
   useEffect(startWidgets, [])
+  useEffect(startCloud, [])
   useEffect(() => setStreakBadge(streakBadge, count), [streakBadge, count])
   return (
     <Importer>
