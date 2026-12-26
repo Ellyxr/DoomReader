@@ -85,6 +85,8 @@ export default defineConfig({
         ...({ widgets } as object),
       },
       workbox: {
+        // signing in to Google goes to the server; without this the service worker would answer with the app
+        navigateFallbackDenylist: [/^\/api\//],
         // the pdf.js worker is ~1 MB; precache it so PDFs import offline
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}', 'widgets/*.json'],
         importScripts: ['widgets-sw.js'],

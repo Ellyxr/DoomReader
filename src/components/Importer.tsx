@@ -37,7 +37,11 @@ export function Importer({ children }: { children: ReactNode }) {
           const r = await importFile(file, (a, b) => toast.loading(`Reading ${file.name} (${a} of ${b})…`, { id: t }))
           toast.success(r.duplicate ? 'Already in your library' : `${r.title} is ready`, {
             id: t,
-            description: r.duplicate ? file.name : undefined,
+            description: !r.original
+              ? 'There was no room to keep the original file, so it will not be backed up.'
+              : r.duplicate
+                ? file.name
+                : undefined,
           })
           opened = r.id
         } catch (e) {

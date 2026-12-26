@@ -35,6 +35,15 @@ export function onLibraryChange(fn: () => void) {
   return () => window.removeEventListener(CHANGED, fn)
 }
 
+/** Fires each time a place, mark or note is saved; too often to redraw the library for, so apart from the above. */
+const SAVED = 'doomreader:book-saved'
+const saved = () => window.dispatchEvent(new Event(SAVED))
+
+export function onBookSaved(fn: () => void) {
+  window.addEventListener(SAVED, fn)
+  return () => window.removeEventListener(SAVED, fn)
+}
+
 export async function listBooks() {
   const books = await (await dbp).getAll('books')
   return books.sort((a, b) => (b.openedAt ?? b.addedAt) - (a.openedAt ?? a.addedAt))
@@ -44,6 +53,10 @@ export async function getBook(id: string) {
   const db = await dbp
   const [meta, content] = await Promise.all([db.get('books', id), db.get('content', id)])
   return meta && content ? { meta, chapters: content.chapters } : null
+}
+
+export async function getMeta(id: string) {
+  return (await dbp).get('books', id)
 }
 
 export async function hasBook(id: string) {
@@ -105,6 +118,33 @@ export async function getState(id: string) {
 
 export async function putState(state: ReadingState) {
   await (await dbp).put('state', state)
+  saved()
+}
+
+/** Puts a book where another device left it (lib/drive). */
+export async function applyPlace(
+  id: string,
+  place: { title: string; originalTitle?: string; pct: number; openedAt: number; state: ReadingState },
+) {
+  const tx = (await dbp).transaction(['books', 'state'], 'readwrite')
+  const books = tx.objectStore('books')
+  const meta = await books.get(id)
+  if (meta) {
+    const { originalTitle: _, preview, ...rest } = meta
+    const { title, originalTitle, pct: progress, openedAt, state } = place
+    await books.put({
+      ...rest,
+      title,
+      ...(originalTitle ? { originalTitle } : {}),
+      progress,
+      openedAt: openedAt || null,
+      // Home draws a new preview when the place has moved
+      ...(preview?.seg === state.seg ? { preview } : {}),
+    })
+    await tx.objectStore('state').put(state)
+  }
+  await tx.done
+  changed()
 }
 
 /** Saves the reading position and marks, and the progress (and Home preview) shown in the library. */
@@ -121,6 +161,7 @@ export async function saveState(state: ReadingState, progress: number, preview?:
     await books.put({ ...rest, progress, openedAt: Date.now(), ...(next ? { preview: next } : {}) })
   }
   await tx.done
+  saved()
 }
 
 /** Fills in a Home preview for a book read before previews were kept. Leaves the order of the library alone. */
@@ -147,6 +188,15 @@ export async function markOpened(id: string) {
   const db = await dbp
   const meta = await db.get('books', id)
   if (meta) await db.put('books', { ...meta, openedAt: Date.now() })
+  changed()
+}
+
+/** The reader added a book that was already here: it counts as added now (lib/drive). */
+export async function readdBook(id: string) {
+  const tx = (await dbp).transaction('books', 'readwrite')
+  const meta = await tx.store.get(id)
+  if (meta) await tx.store.put({ ...meta, addedAt: Date.now() })
+  await tx.done
   changed()
 }
 

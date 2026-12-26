@@ -30,10 +30,11 @@ interface BackupBook {
   images: BackupImage[]
 }
 
-export async function createBackup(onProgress?: (done: number, total: number) => void) {
+/** The whole library, or just the book `only`. */
+export async function createBackup(onProgress?: (done: number, total: number) => void, only?: string) {
   const zip = new JSZip()
   const books: BackupBook[] = []
-  const list = await listBooks()
+  const list = (await listBooks()).filter(b => !only || b.id === only)
   for (const [n, { id }] of list.entries()) {
     const b = await exportBook(id)
     if (!b) continue
@@ -51,10 +52,13 @@ export async function createBackup(onProgress?: (done: number, total: number) =>
   return { blob, count: books.length }
 }
 
-export function downloadBackup(blob: Blob) {
+export const downloadBackup = (blob: Blob) =>
+  saveFile(blob, `doomreader-backup-${new Date().toISOString().slice(0, 10)}.zip`)
+
+export function saveFile(blob: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `doomreader-backup-${new Date().toISOString().slice(0, 10)}.zip`
+  a.download = name
   document.body.append(a)
   a.click()
   a.remove()
@@ -104,7 +108,8 @@ function cleanMeta(id: string, v: unknown, chapters: Chapter[]): BookMeta {
     fileName: str(o.fileName, 500),
     fileSize: int(o.fileSize),
     chapterCount: chapters.length,
-    addedAt: num(o.addedAt, Date.now()),
+    // it joins this library now; a book deleted earlier counts as added again (lib/drive)
+    addedAt: Date.now(),
     openedAt: openedAt < 0 ? null : openedAt,
     progress: Math.min(100, int(o.progress)),
   }
@@ -112,7 +117,8 @@ function cleanMeta(id: string, v: unknown, chapters: Chapter[]): BookMeta {
 
 /* ---------- restore ---------- */
 
-export async function restoreBackup(file: File, onProgress?: (done: number, total: number) => void) {
+/** Restores every book in the file, or just the book `only`. */
+export async function restoreBackup(file: File, onProgress?: (done: number, total: number) => void, only?: string) {
   if (file.size > MAX_BACKUP_BYTES) throw new Error('That backup is over 1 GB, too big to restore here.')
   let zip: JSZip
   try {
@@ -137,7 +143,7 @@ export async function restoreBackup(file: File, onProgress?: (done: number, tota
   for (const [n, raw] of list.entries()) {
     const b = obj(raw)
     const id = str(obj(b.meta).id, 200)
-    if (!ID.test(id)) continue
+    if (!ID.test(id) || (only && id !== only)) continue
     const state = cleanState(id, b.state)
 
     if (await hasBook(id)) {

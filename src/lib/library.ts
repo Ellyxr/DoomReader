@@ -1,4 +1,5 @@
-import { addBook, hasBook } from '@/lib/db'
+import { addBook, hasBook, readdBook } from '@/lib/db'
+import { dropOriginal, keepOriginal } from '@/lib/drive/records'
 import { SAMPLE_ID, sampleBook } from '@/lib/sample'
 import type { BookFormat, BookMeta, ParsedBook } from '@/lib/types'
 
@@ -47,14 +48,31 @@ export interface ImportResult {
   id: string
   title: string
   duplicate: boolean
+  /** The file itself was kept too, for the Google Drive backup. */
+  original: boolean
 }
+
+/** Running out of room for the file is no reason not to read the book. */
+const keepFile = (id: string, file: File) =>
+  keepOriginal(id, file).then(
+    () => true,
+    e => {
+      console.error(e)
+      return false
+    },
+  )
 
 export async function importFile(file: File, onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
   if (file.size > MAX_BOOK_BYTES) throw new Error(`${file.name} is over ${MAX_BOOK_BYTES >> 20} MB, too big to open.`)
   const format = await sniff(file)
   if (!format) throw new Error(`${file.name} is not an EPUB or PDF.`)
   const id = await fileId(file)
-  if (await hasBook(id)) return { id, title: file.name, duplicate: true }
+  if (await hasBook(id)) {
+    // the way to save the file of a book added before files were kept
+    const original = await keepFile(id, file)
+    await readdBook(id)
+    return { id, title: file.name, duplicate: true, original }
+  }
 
   // parsers are loaded on demand so pdf.js and JSZip stay out of the first load
   const book =
@@ -62,8 +80,15 @@ export async function importFile(file: File, onProgress?: (done: number, total: 
       ? await (await import('@/lib/parse/pdf')).parsePdf(file, onProgress)
       : await (await import('@/lib/parse/epub')).parseEpub(file, onProgress)
 
-  await addBook(toMeta(id, book, format, file), book.chapters, book.images)
-  return { id, title: book.title, duplicate: false }
+  // before the book, so a backup that starts as soon as the book appears finds the file
+  const original = await keepFile(id, file)
+  try {
+    await addBook(toMeta(id, book, format, file), book.chapters, book.images)
+  } catch (e) {
+    await dropOriginal(id).catch(() => {})
+    throw e
+  }
+  return { id, title: book.title, duplicate: false, original }
 }
 
 const SEEDED = 'doomreader:seeded'

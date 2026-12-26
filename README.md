@@ -2,8 +2,8 @@
 
 Read EPUBs and PDFs as an X-style scrolling feed. Each chapter becomes a thread of posts, with the book's pictures
 attached like tweet media. You can like and bookmark passages, reply with notes, quote highlighted lines, search the
-book and have it read aloud, and the app remembers your place. It's an installable PWA that works offline, and every
-book stays on your device.
+book and have it read aloud, and the app remembers your place. It's an installable PWA that works offline. Books
+stay on your device, unless you turn on the Google Drive backup.
 
 ## Stack
 
@@ -41,6 +41,17 @@ npm run icons      # regenerate app icons from public/favicon.svg
   Books imported before pictures were supported need to be deleted and added again to get them.
 - **Backup** (`src/lib/backup.ts`): one `.zip` with every book's text, pictures, place, likes, bookmarks and notes.
   Restoring adds missing books; for a book already here it keeps this device's place and combines marks and notes.
+- **Google Drive backup** (`src/lib/drive/`): optional. Once connected it runs by itself: when the app opens, after changes,
+  when the app is put away and when the connection returns.
+  - Each book has three files in a DoomReader folder: the original EPUB or PDF, a `.doomreader.zip` in the backup format
+    above, and a small `.place.json` with the place, likes, bookmarks and notes. The first two are sent once.
+  - The original is kept on the device only until Drive has it. Without Drive it stays, so it can be sent if Drive is
+    connected later. Books added before originals were kept get theirs when the same file is added again. Downloaded
+    backups don't include originals. Settings, the reading streak, shortcuts and custom fonts aren't backed up.
+  - A book missing from a device is restored from Drive, never deleted there. Only deleting a book in the app moves its
+    Drive copy to the trash; other devices that have it keep it.
+  - Changes made on two devices are merged against what they last agreed on (`place.ts`). A place from Drive is never
+    applied while that book is open (`lock.ts`).
 - **Importing** (`src/components/Importer.tsx`): the + button, drag and drop anywhere, and the OS "Open with" menu
   once installed (desktop Chromium, via the manifest's `file_handlers`). Books are identified by a SHA-256 of the file,
   so adding the same file twice opens the existing copy.
@@ -55,10 +66,10 @@ npm run icons      # regenerate app icons from public/favicon.svg
 
 ## Storage
 
-Everything is stored in the browser's IndexedDB for this site. There are no accounts and no server, and nothing is
-uploaded. The library lasts until the user clears the site's data. Once protected storage is granted (Chrome grants it
-automatically for installed apps), the browser won't evict it to free space. Libraries don't sync between devices; a
-backup file is how you move one.
+Everything is stored in the browser's IndexedDB for this site. Nothing is uploaded unless Google Drive is connected,
+and then books go straight from the browser to the reader's own Drive. The library lasts until the user clears the site's data. Once protected storage is granted (Chrome grants it
+automatically for installed apps), the browser won't evict it to free space. Without Google Drive, a
+backup file is how you move a library to another device.
 
 ## Security
 
@@ -70,10 +81,13 @@ Book files and backups are untrusted input, and post text is rendered as HTML, s
   `src/lib/parse/html.ts`), rejects odd book ids, and accepts covers only as `data:image/...` URLs.
 - Size limits: 300 MB per book, 20 MB per picture, 600 pictures per book, 1 GB per backup. pdf.js runs without
   WebAssembly and with a cap on image size.
-- `vercel.json` sends a strict Content-Security-Policy (no inline or third-party scripts, no framing, no network
-  requests to other sites) plus `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP and HSTS. The theme
+- `vercel.json` sends a strict Content-Security-Policy (no inline or third-party scripts, no framing, network
+  requests only to Google Drive and the shortcut icon service) plus `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP and HSTS. The theme
   script lives in `public/theme.js` rather than inline so the policy can forbid inline scripts. `npm run preview`
   sends the same headers, so test there after changing anything that loads resources.
+
+- Google sign-in (`api/auth/[action].js`) asks for `drive.file` only, so the app sees just the files it made. The renewal
+  token is kept in an encrypted, `HttpOnly` cookie and nowhere else.
 
 ## Deploying
 
@@ -82,3 +96,15 @@ rewrite rules: Netlify, Vercel, Cloudflare Pages or GitHub Pages. For GitHub Pag
 `base: '/<repo>/'` in `vite.config.ts`. A PWA must be served over HTTPS (`localhost` is fine for development).
 On Vercel, import the repo and keep the detected Vite defaults; the security headers come from `vercel.json`. Other
 hosts need the same headers set in their own config (for example `_headers` on Netlify or Cloudflare Pages).
+
+The Google Drive backup needs the function in `api/`, so it works on Vercel but not on a purely static host. Create an
+OAuth client (type "Web application") in a Google Cloud project with the Drive API on, add
+`https://<your site>/api/auth/callback` as a redirect URI, and set these in Vercel:
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From the OAuth client |
+| `SESSION_SECRET` | A random string of 32 characters or more. Changing it signs everyone out. |
+
+Each address the app runs at, preview deployments included, needs its own redirect URI. `npm run dev` doesn't run the
+function; use `vercel dev` to try signing in locally.
