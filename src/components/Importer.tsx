@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import { requestPersistence } from '@/lib/db'
 import { ACCEPT, importFile } from '@/lib/library'
+import { takeShared } from '@/lib/shared'
 
 interface LaunchParams {
   files: { getFile(): Promise<File> }[]
@@ -18,8 +19,8 @@ const ImporterContext = createContext<{ pick: () => void }>({ pick: () => {} })
 export const useImporter = () => useContext(ImporterContext)
 
 /**
- * Owns every way a book gets in: the file picker, dropping files anywhere on the page, and the OS
- * "Open with" menu once the app is installed (via the manifest's file_handlers). One file opens
+ * Owns every way a book gets in: the file picker, dropping files anywhere on the page, and once the
+ * app is installed, the OS "Open with" menu (the manifest's file_handlers) and Android's share menu (share_target). One file opens
  * straight into the reader; several are added to the library.
  */
 export function Importer({ children }: { children: ReactNode }) {
@@ -59,6 +60,15 @@ export function Importer({ children }: { children: ReactNode }) {
     window.launchQueue?.setConsumer(async ({ files }) => {
       if (files?.length) void run(await Promise.all(files.map(f => f.getFile())))
     })
+  }, [run])
+
+  useEffect(() => {
+    void takeShared()
+      .then(({ files, problem }) => {
+        if (problem) toast.error(problem)
+        return run(files)
+      })
+      .catch(console.error)
   }, [run])
 
   useEffect(() => {

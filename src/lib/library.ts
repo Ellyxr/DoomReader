@@ -54,7 +54,7 @@ export interface ImportResult {
 
 /** Running out of room for the file is no reason not to read the book. */
 const keepFile = (id: string, file: File) =>
-  keepOriginal(id, file).then(
+  keepOriginal(id, file, file.name).then(
     () => true,
     e => {
       console.error(e)

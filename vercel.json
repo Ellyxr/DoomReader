@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [{ "source": "/share", "destination": "/?shared=failed", "statusCode": 303 }],
   "headers": [
     {
       "source": "/(.*)",

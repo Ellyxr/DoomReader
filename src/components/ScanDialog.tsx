@@ -143,7 +143,7 @@ function Scanner({ onClose }: { onClose: () => void }) {
         </Dialog.Close>
       </div>
       <Dialog.Description className="text-[13px] leading-4 text-muted-foreground">
-        On your other device, open the book and choose Aa → Continue on another device.
+        On the other device: open the book, then Aa → Continue on another device.
       </Dialog.Description>
 
       <div className="relative grid aspect-square place-items-center overflow-hidden rounded-xl bg-black">

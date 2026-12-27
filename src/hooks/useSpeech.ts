@@ -101,7 +101,13 @@ function wordTimes(text: string) {
  * post starts so the reader can scroll along. Pausing cancels and remembers the sentence, because
  * `speechSynthesis.pause()` is unreliable on Android; resuming starts that sentence again.
  */
-export function useSpeech(posts: Post[], onPost: (i: number) => void, onFail: () => void) {
+export function useSpeech(
+  posts: Post[],
+  onPost: (i: number) => void,
+  onFail: () => void,
+  /** Asked before going on by itself to a sentence of post `to`, having read one of post `from`: true pauses there. */
+  stopAt: (from: number, to: number) => boolean,
+) {
   const [playing, setPlaying] = useState(false)
   const [post, setPost] = useState<number | null>(null)
   /** The sentence being read, as an index into `speechChunks(posts[post])`. */
@@ -112,14 +118,15 @@ export function useSpeech(posts: Post[], onPost: (i: number) => void, onFail: ()
   const run = useRef(0) // bumped to orphan the callbacks of utterances that were cancelled
   const errors = useRef(0)
   const guess = useRef(0) // the timer stepping through words by estimate
-  const live = useRef({ posts, onPost, onFail, rate })
+  const live = useRef({ posts, onPost, onFail, stopAt, rate })
   useEffect(() => {
-    live.current = { posts, onPost, onFail, rate }
+    live.current = { posts, onPost, onFail, stopAt, rate }
   })
 
-  const speak = useCallback(function speak() {
+  const speak = useCallback(function speak(goingOn = false) {
     const token = run.current
     const { posts } = live.current
+    const from = pos.current.post
     let chunks = posts[pos.current.post] ? speechChunks(posts[pos.current.post]) : []
     // move past finished and empty posts
     while (pos.current.chunk >= chunks.length) {
@@ -134,6 +141,7 @@ export function useSpeech(posts: Post[], onPost: (i: number) => void, onFail: ()
     if (pos.current.chunk === 0) live.current.onPost(pos.current.post)
     setPost(pos.current.post)
     setChunk(pos.current.chunk)
+    if (goingOn && live.current.stopAt(from, pos.current.post)) return setPlaying(false)
 
     const text = chunks[pos.current.chunk]
     const key = `${pos.current.post}:${pos.current.chunk}`
@@ -186,7 +194,7 @@ export function useSpeech(posts: Post[], onPost: (i: number) => void, onFail: ()
       if (started && at.length >= 4 && heard > 0.5) learnPace(heard * u.rate, total)
       errors.current = 0
       pos.current.chunk++
-      speak()
+      speak(true)
     }
     u.onerror = e => {
       if (token !== run.current || e.error === 'interrupted' || e.error === 'canceled') return
@@ -198,7 +206,7 @@ export function useSpeech(posts: Post[], onPost: (i: number) => void, onFail: ()
         return
       }
       pos.current.chunk++
-      speak()
+      speak(true)
     }
     if (speechSynthesis.paused) speechSynthesis.resume()
     speechSynthesis.speak(u)

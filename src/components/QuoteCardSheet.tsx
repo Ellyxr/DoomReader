@@ -4,7 +4,8 @@ import { Dialog } from 'radix-ui'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { CARD_SIZES, cardFileName, drawCard, type CardBook, type CardSize, type CardTheme } from '@/lib/quoteCard'
+import { resolvedTheme } from '@/hooks/prefs'
+import { CARD_SIZES, CARD_THEMES, cardFileName, drawCard, type CardBook, type CardSize, type CardTheme } from '@/lib/quoteCard'
 import { cn } from '@/lib/utils'
 
 export interface CardRequest {
@@ -18,13 +19,13 @@ const KEY = 'doomreader:card'
 function loadChoice(): { size: CardSize; theme: CardTheme | null } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) || '{}')
-    return { size: v.size in CARD_SIZES ? v.size : 'instagram', theme: v.theme === 'light' || v.theme === 'dark' ? v.theme : null }
+    return { size: v.size in CARD_SIZES ? v.size : 'instagram', theme: CARD_THEMES.some(([t]) => t === v.theme) ? v.theme : null }
   } catch {
     return { size: 'instagram', theme: null }
   }
 }
 
-/** Share a passage as a picture: pick the network's size and a light or dark card, then share or download it. */
+/** Share a passage as a picture: pick the network's size and the card's colours, then share or download it. */
 export function QuoteCardSheet({
   card,
   book,
@@ -47,7 +48,7 @@ export function QuoteCardSheet({
 function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onClose: () => void }) {
   const [size, setSize] = useState<CardSize>(() => loadChoice().size)
   const [theme, setTheme] = useState<CardTheme>(
-    () => loadChoice().theme ?? (document.documentElement.classList.contains('dark') ? 'dark' : 'light'),
+    () => loadChoice().theme ?? resolvedTheme(),
   )
   // the picture last drawn, and the choice it was drawn for
   const [drawn, setDrawn] = useState<{ for: string; blob: Blob; url: string } | null>(null)
@@ -113,7 +114,7 @@ function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onCl
       onOpenAutoFocus={e => e.preventDefault()}
     >
       <div className="flex items-center gap-2">
-        <Dialog.Title className="flex-1 text-[17px] font-bold">Share as image</Dialog.Title>
+        <Dialog.Title className="flex-1 text-[17px] font-bold">Share quote</Dialog.Title>
         <Dialog.Close aria-label="Close" className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-accent">
           <X className="size-5" />
         </Dialog.Close>
@@ -122,15 +123,16 @@ function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onCl
         A picture of this passage with the book’s cover, title and author, sized for the network you choose.
       </Dialog.Description>
 
-      <div className="grid h-[min(46dvh,420px)] shrink-0 place-items-center rounded-xl bg-secondary p-3">
+      {/* the picture takes whatever height is left, and is sized against this box so it can't spill over the buttons */}
+      <div className="relative h-[420px] min-h-24 shrink rounded-xl bg-secondary">
         {url ? (
           <img
             src={url}
             alt="Preview of the quote card"
-            className={cn('block max-h-full max-w-full rounded-lg border shadow-sm transition-opacity', !blob && 'opacity-50')}
+            className={cn('absolute inset-3 m-auto max-h-[calc(100%-24px)] max-w-[calc(100%-24px)] rounded-lg border shadow-sm transition-opacity', !blob && 'opacity-50')}
           />
         ) : (
-          <span className="block h-full animate-pulse rounded-lg bg-muted" style={{ aspectRatio: `${w} / ${h}` }} />
+          <span className="absolute inset-3 m-auto max-w-[calc(100%-24px)] animate-pulse rounded-lg bg-muted" style={{ aspectRatio: `${w} / ${h}` }} />
         )}
       </div>
 
@@ -146,23 +148,21 @@ function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onCl
             {CARD_SIZES[k].name} <span className="font-normal opacity-70">{CARD_SIZES[k].ratio}</span>
           </button>
         ))}
-        <span className="mx-1 w-px self-stretch bg-border" />
-        {(['light', 'dark'] as const).map(t => (
+      </div>
+      <div role="radiogroup" aria-label="Colour" className="-mt-1 flex flex-wrap gap-1.5">
+        {CARD_THEMES.map(([t, name]) => (
           <button
             key={t}
             role="radio"
             aria-checked={theme === t}
-            aria-label={`${t === 'light' ? 'Light' : 'Dark'} card`}
+            aria-label={`${name} card`}
             onClick={() => setTheme(t)}
             className={cn(chip, theme === t ? 'bg-pill text-pill-foreground' : 'bg-secondary hover:bg-accent')}
           >
-            {t === 'light' ? 'Light' : 'Dark'}
+            {name}
           </button>
         ))}
       </div>
-      <p className="-mt-1 text-[12px] text-muted-foreground tabular-nums">
-        {w} × {h} px PNG
-      </p>
 
       <div className="flex gap-2">
         {canShare && (

@@ -36,6 +36,7 @@
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-read: var(--font-ui);
   --fs: 17px;
+  --lh: 1.5;
 }
 
 .dark {
@@ -64,6 +65,47 @@
   --pill: #eff3f4;
   --pill-foreground: #0f1419;
   --pop-shadow: 0 0 15px rgba(255, 255, 255, 0.18), 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+/* Warm paper and brown ink, for long reading. A light theme, so `dark:` styles stay off. Not named `sepia`: Tailwind has a filter by that name. */
+.theme-sepia {
+  --background: #f7eedd;
+  --foreground: #3d2f20;
+  --card: #f7eedd;
+  --card-foreground: #3d2f20;
+  --popover: #fbf5e9;
+  --popover-foreground: #3d2f20;
+  --primary: #a04f17;
+  --primary-foreground: #ffffff;
+  --secondary: #ecdfc7;
+  --secondary-foreground: #3d2f20;
+  --muted: #f0e5d0;
+  --muted-foreground: #6f5b45;
+  --accent: rgba(61, 47, 32, 0.09);
+  --accent-foreground: #3d2f20;
+  --destructive: #b3261e;
+  --border: #e5d7bd;
+  --input: #cdb995;
+  --ring: #a04f17;
+
+  --thread: #d9c8a8;
+  --header: rgba(247, 238, 221, 0.88);
+  --hover: rgba(61, 47, 32, 0.04);
+  --pill: #3d2f20;
+  --pill-foreground: #fbf5e9;
+  --pop-shadow: 0 0 15px rgba(92, 68, 38, 0.2), 0 0 3px 1px rgba(92, 68, 38, 0.14);
+}
+
+/* Paper texture: a tile of noise behind the page, scrolling with it. Drawn once by the browser, no picture to load. */
+.paper {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .18 0 0 0 0 .1 0 0 0 .36 -.125'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.paper.dark {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .82 0 0 0 .26 -.09'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.paper body {
+  background-image: var(--grain);
+  background-size: 240px 240px;
 }
 
 html[data-font='serif'] {
@@ -143,7 +185,7 @@ input[type='search']::-webkit-search-cancel-button {
 .post-text {
   font-family: var(--font-read);
   font-size: var(--fs);
-  line-height: 1.5;
+  line-height: var(--lh);
   overflow-wrap: break-word;
   margin-top: 2px;
   -webkit-tap-highlight-color: transparent;
@@ -203,12 +245,31 @@ input[type='search']::-webkit-search-cancel-button {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+.hl-fill,
 .post-text mark.hl {
-  background: color-mix(in srgb, #ffd400 42%, transparent);
+  background: color-mix(in srgb, var(--hl) var(--hl-mix, 58%), transparent);
+}
+.post-text mark.hl {
   cursor: pointer;
 }
-.dark .post-text mark.hl {
-  background: color-mix(in srgb, #ffd400 30%, transparent);
+.dark {
+  --hl-mix: 46%;
+}
+/* the highlight colours (lib/highlightColors) */
+.hl-sand {
+  --hl: #cdb27f;
+}
+.hl-stone {
+  --hl: #a8a39c;
+}
+.hl-sage {
+  --hl: #a0b18c;
+}
+.hl-slate {
+  --hl: #90a5ba;
+}
+.hl-clay {
+  --hl: #cb9c8a;
 }
 .post-text mark.sel {
   background: color-mix(in srgb, var(--primary) 30%, transparent);

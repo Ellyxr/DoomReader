@@ -208,7 +208,7 @@ export function Home({ books, onLibrary }: { books: BookMeta[]; onLibrary: () =>
       <div className="mx-auto max-w-[420px] px-8 py-12">
         <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Nothing in progress</h3>
         <p className="mb-5 text-muted-foreground">
-          Books you start reading show up here, each at the post you're on. Tap one to pick up where you left off.
+          Books you start show up here, ready to pick up again.
         </p>
         <Button className="rounded-full font-bold" onClick={onLibrary}>
           Open your library

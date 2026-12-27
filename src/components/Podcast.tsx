@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { AlignLeft, ChevronDown, Pause, Play, SkipBack, SkipForward, Square, WholeWord } from 'lucide-react'
 
 import { BookAvatar } from '@/components/BookAvatar'
+import { SleepTimer, type Sleep } from '@/components/SleepTimer'
 import { RATES, useSpokenWord } from '@/hooks/useSpeech'
 import { bookColor, NEUTRAL, type BookColor } from '@/lib/color'
 import { speechChunks, type Post } from '@/lib/feed'
@@ -267,6 +268,8 @@ interface Props {
   rate: number
   meta: BookMeta
   chapter: string
+  sleep: Sleep
+  onSleep: (s: Sleep) => void
   onToggle: () => void
   onSkip: (by: number) => void
   onRate: (r: number) => void
@@ -346,7 +349,8 @@ export function Podcast(props: Props) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
+      if ((e.target as Element).closest?.('[role=menu]')) return // choosing a sleep timer
       const p = live.current
       if (e.key === 'Escape') p.onMinimize()
       else if (e.key === 'ArrowLeft') p.onSkip(-1)
@@ -360,7 +364,7 @@ export function Podcast(props: Props) {
   }, [open])
 
   if (!mounted) return null
-  const { playing, posts, rate, chapter, onToggle, onSkip, onRate, onMinimize, onStop } = props
+  const { playing, posts, rate, chapter, sleep, onSleep, onToggle, onSkip, onRate, onMinimize, onStop } = props
   const at = last.post
   const pct = posts[at]?.pct ?? 0
   const nextRate = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]
@@ -398,10 +402,11 @@ export function Podcast(props: Props) {
             onClick={() => setMode(mode === 'words' ? 'lines' : 'words')}
             aria-label={mode === 'words' ? 'Show whole sentences' : 'Show word by word'}
             title={mode === 'words' ? 'Whole sentences' : 'Word by word'}
-            className={cn(ghost, '-mr-2 size-11')}
+            className={cn(ghost, 'size-11 shrink-0')}
           >
             {mode === 'words' ? <AlignLeft className="size-6" /> : <WholeWord className="size-6" />}
           </button>
+          <SleepTimer sleep={sleep} onSleep={onSleep} className={cn(ghost, '-mr-2 shrink-0')} />
         </header>
 
         {mode === 'words' ? (

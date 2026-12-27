@@ -11,10 +11,9 @@ import type { AutoScroll } from '@/hooks/useAutoScroll'
 import { downloadDictionary, useDictStatus } from '@/lib/dictionary'
 import { addCustomFont, FONT_ACCEPT, removeCustomFont, useCustomFont } from '@/lib/fonts'
 import { MAX_SHORTCUTS, useShortcuts } from '@/lib/shortcuts'
-import { GOAL } from '@/lib/streak'
 import { canBadge } from '@/lib/widgets'
 
-type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view'>
+type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view' | 'paper' | 'highlight'>
 type Option<K extends Choice> = [Prefs[K], string]
 
 const SECTIONS: { [K in Choice]: { title: string; options: Option<K>[] } } = {
@@ -22,8 +21,17 @@ const SECTIONS: { [K in Choice]: { title: string; options: Option<K>[] } } = {
     title: 'Appearance',
     options: [
       ['light', 'Light'],
+      ['sepia', 'Sepia'],
       ['dark', 'Dark'],
-      ['system', 'System'],
+      ['system', 'Auto'],
+    ],
+  },
+  spacing: {
+    title: 'Line spacing',
+    options: [
+      ['tight', 'Tight'],
+      ['normal', 'Normal'],
+      ['loose', 'Loose'],
     ],
   },
   len: {
@@ -198,7 +206,7 @@ function TypefacePicker() {
           </>
         ) : (
           <button className={link} disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? 'Loading font…' : 'Upload your own font (TTF, OTF, WOFF)'}
+            {busy ? 'Loading font…' : 'Upload a font'}
           </button>
         )}
       </p>
@@ -226,13 +234,11 @@ function DefineSwitch() {
       ? `Downloading dictionary… ${dict.done}%`
       : dict.state === 'error'
         ? "Couldn't download the dictionary. Words you look up while online still work."
-        : dict.state === 'ready'
-          ? 'English only. Saved on this device, so it works offline.'
-          : 'English only.'
+        : null
   return (
     <div>
       <label className="flex cursor-pointer items-center justify-between gap-3">
-        <span className="text-[15px] leading-5">Hold a word to see its meaning</span>
+        <span className="text-[15px] leading-5">Hold a word for its meaning</span>
         <Switch
           checked={define}
           onCheckedChange={on => {
@@ -241,8 +247,18 @@ function DefineSwitch() {
           }}
         />
       </label>
-      {define && <p className="mt-1 text-[13px] leading-4 text-muted-foreground">{note}</p>}
+      {define && note && <p className="mt-1 text-[13px] leading-4 text-muted-foreground">{note}</p>}
     </div>
+  )
+}
+
+function PaperSwitch() {
+  const { paper } = usePrefs()
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3">
+      <span className="text-[15px] leading-5">Paper texture</span>
+      <Switch checked={paper} onCheckedChange={on => setPref('paper', on)} />
+    </label>
   )
 }
 
@@ -250,15 +266,10 @@ function DefineSwitch() {
 function TabBookSwitch() {
   const { tabBook } = usePrefs()
   return (
-    <div>
-      <label className="flex cursor-pointer items-center justify-between gap-3">
-        <span className="text-[15px] leading-5">Show last read book in the browser tab</span>
-        <Switch checked={tabBook} onCheckedChange={on => setPref('tabBook', on)} />
-      </label>
-      <p className="mt-1 text-[13px] leading-4 text-muted-foreground">
-        Its title and cover replace DoomReader's. The installed app's icon stays the same.
-      </p>
-    </div>
+    <label className="flex cursor-pointer items-center justify-between gap-3">
+      <span className="text-[15px] leading-5">Book title in browser tab</span>
+      <Switch checked={tabBook} onCheckedChange={on => setPref('tabBook', on)} />
+    </label>
   )
 }
 
@@ -267,15 +278,10 @@ function StreakBadgeSwitch() {
   const { streakBadge } = usePrefs()
   if (!canBadge()) return null
   return (
-    <div>
-      <label className="flex cursor-pointer items-center justify-between gap-3">
-        <span className="text-[15px] leading-5">Show your streak on the app icon</span>
-        <Switch checked={streakBadge} onCheckedChange={on => setPref('streakBadge', on)} />
-      </label>
-      <p className="mt-1 text-[13px] leading-4 text-muted-foreground">
-        A day counts once you read {GOAL} posts. The number updates when you open DoomReader.
-      </p>
-    </div>
+    <label className="flex cursor-pointer items-center justify-between gap-3">
+      <span className="text-[15px] leading-5">Streak on app icon</span>
+      <Switch checked={streakBadge} onCheckedChange={on => setPref('streakBadge', on)} />
+    </label>
   )
 }
 
@@ -302,11 +308,6 @@ function LibraryActions({ onScan, onAddShortcut }: { onScan?: () => void; onAddS
             {full ? 'Full' : `${used} of ${MAX_SHORTCUTS}`}
           </span>
         </PopoverPrimitive.Close>
-      )}
-      {full && (
-        <p className="px-1.5 pb-1 text-[13px] leading-4 text-muted-foreground">
-          Long-press a shortcut (or right-click it) to change or remove it.
-        </p>
       )}
     </div>
   )
@@ -346,13 +347,16 @@ export function SettingsPopover({
       <PopoverContent
         align="end"
         sideOffset={6}
-        className="grid w-[min(300px,calc(100vw-24px))] gap-3.5 rounded-2xl p-3.5 shadow-pop"
+        className="grid max-h-(--radix-popover-content-available-height) w-[min(300px,calc(100vw-24px))] gap-3.5 overflow-y-auto overscroll-contain rounded-2xl p-3.5 shadow-pop"
+        collisionPadding={12}
       >
         <Segmented k="theme" />
+        <PaperSwitch />
         {reader ? (
           <>
             <Segmented k="len" />
             <TextSize />
+            <Segmented k="spacing" />
             <TypefacePicker />
             {autoScroll && onAutoScroll && (
               <Pills title="Auto-scroll" options={AUTO_SCROLL} value={autoScroll} onChange={onAutoScroll} />
