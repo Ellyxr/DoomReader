@@ -336,7 +336,8 @@ function Feed({
     if (s <= furthest.current) return
     furthest.current = s
     const made = notePostRead()
-    if (made)
+    // not over the listening screen, where it would cover the controls
+    if (made && !document.querySelector('[data-podcast]'))
       toast(made.count > 1 ? `${made.count}-day streak` : 'Streak started', {
         description: `You read ${GOAL} posts today.`,
       })
@@ -367,6 +368,27 @@ function Feed({
     addEventListener('scroll', onScroll, { passive: true })
     return () => removeEventListener('scroll', onScroll)
   }, [saveSoon, countRead])
+
+  /**
+   * Puts the reader at post `i` without going by what is on screen, for when the feed is covered, on another tab or
+   * behind a locked phone: `track` can't see the post then, and a smooth scroll may not run.
+   */
+  const follow = useCallback(
+    (i: number) => {
+      if (live.current.tab === 'feed') scrollToPost(i, false)
+      else {
+        pending.current = { i, smooth: false }
+        setRendered(r => Math.max(r, i + 10))
+      }
+      if (i === live.current.cur) return
+      wandered.current = true
+      live.current.cur = i
+      setCur(i)
+      saveSoon()
+      countRead(i)
+    },
+    [scrollToPost, saveSoon, countRead],
+  )
 
   // a new post length regroups posts: stay on the same passage
   const prevPosts = useRef(posts)
@@ -546,11 +568,13 @@ function Feed({
   }, [sel, draft, clearSel])
 
   /* ---------- read aloud ---------- */
+  const [podcast, setPodcast] = useState(false)
   const [sleep, setSleep] = useState<Sleep>(null)
   const speech = useSpeech(
     posts,
     i => {
-      if (live.current.tab === 'feed') scrollToPost(i, true)
+      if (podcast || live.current.tab !== 'feed' || document.hidden) follow(i)
+      else scrollToPost(i, true)
     },
     () => toast('Read aloud stopped', { description: 'This browser could not play its voice.' }),
     // a sleep timer lets the sentence finish, then pauses at the next one
@@ -572,7 +596,13 @@ function Feed({
   }
 
   /* ---------- podcast mode: read-aloud full screen, minimized to the small player ---------- */
-  const [podcast, setPodcast] = useState(false)
+  // opening it can cut a scroll short, and pictures loading underneath can shift the feed: line the feed up with the
+  // voice on the way in and out, and when skipping while paused
+  const wasPodcast = useRef(false)
+  useEffect(() => {
+    if (speech.post !== null && (podcast || wasPodcast.current)) follow(speech.post)
+    wasPodcast.current = podcast
+  }, [podcast, speech.post, follow])
   const expandPodcast = () => {
     toast.dismiss() // toasts float above everything, controls included
     setPodcast(true)
