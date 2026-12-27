@@ -7,7 +7,9 @@ import { ago, handleOf, PostShell } from '@/components/PostCard'
 import { Button } from '@/components/ui/button'
 import { usePrefs } from '@/hooks/prefs'
 import { getBook, getState, setPreview } from '@/lib/db'
+import { useFinished, type Finished } from '@/lib/finished'
 import { leaveHome, openWithMorph } from '@/lib/morph'
+import { groupOf } from '@/lib/shelves'
 import type { BookMeta, PostPreview } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -20,7 +22,7 @@ const SLOP_PX = 10
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export const inProgress = (b: BookMeta) => !!b.openedAt && b.progress < 100
+export const inProgress = (b: BookMeta, finished: Finished) => groupOf(b, finished) === 'Reading'
 
 /**
  * The post a book is at, for books read before previews were saved with the place (or moved by a sync link). Worked
@@ -177,12 +179,13 @@ function PreviewCard({
 export function Home({ books, onLibrary }: { books: BookMeta[]; onLibrary: () => void }) {
   const { len } = usePrefs()
   const navigate = useNavigate()
-  const reading = books.filter(inProgress)
+  const finished = useFinished()
+  const reading = books.filter(b => inProgress(b, finished))
   // previews worked out here for books that had none: one book per run, newest first, so a big library doesn't load
   // every book at once; each one done starts the next
   const [made, setMade] = useState<Record<string, PostPreview | null>>({})
   useEffect(() => {
-    const b = books.find(b => inProgress(b) && !b.preview && !(b.id in made))
+    const b = books.find(b => inProgress(b, finished) && !b.preview && !(b.id in made))
     if (!b) return
     let live = true
     void makePreview(b, len)
@@ -191,7 +194,7 @@ export function Home({ books, onLibrary }: { books: BookMeta[]; onLibrary: () =>
     return () => {
       live = false
     }
-  }, [books, made, len])
+  }, [books, finished, made, len])
 
   const list = useRef<HTMLDivElement>(null)
   const entering = useRef(false)

@@ -52,6 +52,8 @@ export interface BookMeta {
   fileName: string
   fileSize: number
   chapterCount: number
+  /** Length of the text (lib/feed bookChars). Filled in later for books added before it was kept. */
+  chars?: number
   addedAt: number
   openedAt: number | null
   /** 0–100, updated as the book is read. */

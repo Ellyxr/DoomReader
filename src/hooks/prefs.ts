@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import type { PostLength } from '@/lib/feed'
 import { isHighlight, type Highlight } from '@/lib/highlightColors'
+import { SORTS, type Sort } from '@/lib/shelves'
 
 export type Theme = 'light' | 'sepia' | 'dark' | 'system'
 
@@ -24,6 +25,8 @@ export interface Prefs {
   tabBook: boolean
   /** The reading streak shows as a number on the installed app's icon. */
   streakBadge: boolean
+  /** The order of books in the library. */
+  sort: Sort
   /** The start screen's tab: a preview of each book being read, or the whole library. */
   view: 'home' | 'library'
 }
@@ -31,7 +34,7 @@ export interface Prefs {
 // Must match public/theme.js, which applies the theme before first paint.
 const KEY = 'doomreader:prefs'
 export const FONT_SIZE = { min: 13, max: 26, default: 17 }
-const DEFAULTS: Prefs = { len: 'm', size: FONT_SIZE.default, font: 'sans', theme: 'system', spacing: 'normal', paper: false, highlight: 'sand', define: false, tabBook: true, streakBadge: false, view: 'home' }
+const DEFAULTS: Prefs = { len: 'm', size: FONT_SIZE.default, font: 'sans', theme: 'system', spacing: 'normal', paper: false, highlight: 'sand', define: false, tabBook: true, streakBadge: false, sort: 'recent', view: 'home' }
 
 /** Sizes were once Small / Medium / Large; those carry over as the px they stood for. */
 const LEGACY_SIZE: Record<string, number> = { s: 15, m: 17, l: 20 }
@@ -122,6 +125,7 @@ const VALID: Partial<Record<keyof Prefs, (v: unknown) => boolean>> = {
   define: bool,
   tabBook: bool,
   streakBadge: bool,
+  sort: oneOf(...SORTS.map(([k]) => k)),
 }
 const BACKED_UP = Object.keys(VALID) as (keyof Prefs)[]
 

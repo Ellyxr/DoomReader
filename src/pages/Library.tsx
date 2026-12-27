@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Archive,
+  ArrowUpDown,
+  BookCheck,
+  Check,
+  ChevronRight,
   Download,
   FileDown,
   MoreHorizontal,
@@ -19,6 +23,7 @@ import { useImporter } from '@/components/Importer'
 import { ScanDialog } from '@/components/ScanDialog'
 import { SettingsPopover } from '@/components/SettingsPopover'
 import { ShortcutDialog, Shortcuts, type Editing } from '@/components/Shortcuts'
+import { StatsSheet } from '@/components/StatsSheet'
 import { cloudLabel, StoragePanel } from '@/components/StoragePanel'
 import { SyncDialog } from '@/components/SyncDialog'
 import {
@@ -37,20 +42,25 @@ import { Input } from '@/components/ui/input'
 import { setPref, usePrefs } from '@/hooks/prefs'
 import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import {
+  getBook,
   getState,
   listBooks,
   MAX_TITLE,
   onLibraryChange,
   renameBook,
   requestPersistence,
+  setChars,
   storageInfo,
   type StorageInfo,
 } from '@/lib/db'
 import { connect, originalOf, useCloud } from '@/lib/drive/cloud'
 import { UNDO_MS } from '@/lib/drive/records'
+import { bookChars, fmtMins, minsLeftIn } from '@/lib/feed'
+import { markFinished, markUnfinished, useFinished } from '@/lib/finished'
 import { hash } from '@/lib/parse/html'
 import { removeBook } from '@/lib/removeBook'
-import { GOAL, useStreak } from '@/lib/streak'
+import { shelve, SORTS } from '@/lib/shelves'
+import { GOAL, useReadingDays, useStreak } from '@/lib/streak'
 import type { SyncPayload } from '@/lib/sync'
 import type { BookMeta } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -82,17 +92,23 @@ function Cover({ book }: { book: BookMeta }) {
   )
 }
 
+const dateOf = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
 function BookRow({
   book,
+  finished,
   onDelete,
   onSync,
   onRename,
 }: {
   book: BookMeta
+  /** The day it was finished, if it was. */
+  finished?: string
   onDelete: (b: BookMeta) => void
   onSync: (b: BookMeta) => void
   onRename: (b: BookMeta) => void
 }) {
+  const left = book.openedAt ? minsLeftIn(book) : null
   return (
     <div className="relative flex gap-3 border-b py-3 px-safe hover:bg-hover">
       <Cover book={book} />
@@ -105,12 +121,21 @@ function BookRow({
           {FORMAT[book.format]} · {book.chapterCount} {book.chapterCount === 1 ? 'chapter' : 'chapters'} ·{' '}
           {book.openedAt ? `Opened ${ago(book.openedAt)}` : 'Not started'}
         </div>
-        <div className="mt-2 flex items-center gap-2">
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-border">
-            <div className="h-full rounded-full bg-primary" style={{ width: `${book.progress}%` }} />
+        {finished ? (
+          <div className="mt-1 flex items-center gap-1 text-[13px] text-muted-foreground">
+            <Check className="size-3.5 text-primary" />
+            Finished {dateOf.format(new Date(`${finished}T00:00`))}
           </div>
-          <span className="w-9 text-right text-[13px] text-muted-foreground tabular-nums">{book.progress}%</span>
-        </div>
+        ) : book.openedAt ? (
+          <div className="mt-2 flex items-center gap-2 text-[13px] text-muted-foreground tabular-nums">
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+              <div className="h-full rounded-full bg-primary" style={{ width: `${book.progress}%` }} />
+            </div>
+            <span className="min-w-9 text-right">
+              {book.progress}%{left !== null && ` · ${fmtMins(left)} left`}
+            </span>
+          </div>
+        ) : null}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -123,6 +148,15 @@ function BookRow({
           <DropdownMenuItem onSelect={() => onRename(book)}>
             <Pencil />
             Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (finished) markUnfinished(book.id)
+              else markFinished(book.id)
+            }}
+          >
+            <BookCheck />
+            {finished ? 'Mark as not finished' : 'Mark as finished'}
           </DropdownMenuItem>
           {book.openedAt && (
             <DropdownMenuItem onSelect={() => onSync(book)}>
@@ -313,10 +347,11 @@ function useBackup() {
 
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
 
-/** The last seven days, today last: a full dot for each day that counted, today filling up as posts are read. */
-function StreakStrip() {
+/** The last seven days, today last: a full dot for each day that counted, today filling up as posts are read. Opens the stats. */
+function StreakStrip({ onOpen }: { onOpen: () => void }) {
   const { count, today, week } = useStreak()
-  if (!week.some(d => d.posts)) return null
+  const days = useReadingDays()
+  if (!Object.keys(days).length) return null
   const left = Math.max(0, GOAL - today)
   const sub = !left
     ? 'Today counts.'
@@ -326,8 +361,9 @@ function StreakStrip() {
         ? `Read ${GOAL} posts today to keep it going`
         : `Read ${GOAL} posts in a day to start a streak`
   return (
-    <section aria-label="Reading streak" className="flex items-center gap-4 border-b py-3 px-safe">
+    <section aria-label="Reading streak" className="relative flex items-center gap-4 border-b py-3 px-safe hover:bg-hover">
       <div className="min-w-0 flex-1">
+        <button onClick={onOpen} aria-label="Reading stats" className="absolute inset-0" />
         <div className="truncate font-bold">{count ? `${count}-day streak` : 'No streak yet'}</div>
         <div className="truncate text-[13px] leading-4 text-muted-foreground">{sub}</div>
       </div>
@@ -356,6 +392,7 @@ function StreakStrip() {
           </li>
         ))}
       </ol>
+      <ChevronRight aria-hidden className="-mr-1 -ml-2 size-4 shrink-0 text-muted-foreground" />
     </section>
   )
 }
@@ -392,6 +429,30 @@ function ViewTabs() {
   )
 }
 
+function SortMenu() {
+  const { sort } = usePrefs()
+  const name = SORTS.find(([k]) => k === sort)?.[1]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Sort by: ${name}`}
+        className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold hover:bg-accent"
+      >
+        <ArrowUpDown className="size-4" />
+        {name}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="rounded-xl shadow-pop">
+        {SORTS.map(([k, label]) => (
+          <DropdownMenuItem key={k} onSelect={() => setPref('sort', k)}>
+            {label}
+            {k === sort && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export default function Library() {
   const { pick } = useImporter()
   const install = useInstallPrompt()
@@ -416,7 +477,9 @@ export default function Library() {
   }
   const backup = useBackup()
   const cloud = useCloud()
-  const { view } = usePrefs()
+  const { view, sort } = usePrefs()
+  const finished = useFinished()
+  const [stats, setStats] = useState(false)
   // with no books there is nothing to preview: the library's own empty state says what to do
   const home = view === 'home' && !!books?.length
 
@@ -432,11 +495,29 @@ export default function Library() {
     return onLibraryChange(refresh)
   }, [refresh])
 
+  // books added before their length was kept: worked out one at a time, for those that show their time left
+  const measured = useRef(new Set<string>())
+  useEffect(() => {
+    const b = books?.find(b => b.openedAt && b.chars === undefined && !measured.current.has(b.id))
+    if (!b) return
+    measured.current.add(b.id)
+    void getBook(b.id)
+      .then(async full => {
+        const chars = full ? bookChars(full.chapters) : undefined
+        if (chars !== undefined) await setChars(b.id, chars)
+        // a new list either way, so the next one is looked at
+        setBooks(list => list && list.map(x => (x.id === b.id && chars !== undefined ? { ...x, chars } : x)))
+      })
+      .catch(console.error)
+  }, [books])
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!books || !q) return books
     return books.filter(b => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q))
   }, [books, query])
+
+  const shelves = useMemo(() => shelve(shown ?? [], finished, sort), [shown, finished, sort])
 
   const persist = async () => {
     const ok = await requestPersistence()
@@ -459,7 +540,7 @@ export default function Library() {
               {!books
                 ? ' '
                 : home
-                  ? `${books.filter(inProgress).length} in progress`
+                  ? `${books.filter(b => inProgress(b, finished)).length} in progress`
                   : `${books.length} ${books.length === 1 ? 'book' : 'books'}`}
               {cloud.connected && ` · ${cloudLabel(cloud)}`}
             </div>
@@ -492,15 +573,18 @@ export default function Library() {
         </div>
         {!!books?.length && <ViewTabs />}
         {!home && books && books.length > 3 && (
-          <div className="relative pb-3 px-safe">
-            <Search className="pointer-events-none absolute top-2.5 left-[max(28px,calc(env(safe-area-inset-left,0px)+12px))] size-4 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search your library"
-              aria-label="Search your library"
-              className="rounded-full border-transparent bg-secondary pl-10"
-            />
+          <div className="flex items-center gap-1 pb-3 px-safe">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search your library"
+                aria-label="Search your library"
+                className="rounded-full border-transparent bg-secondary pl-10"
+              />
+            </div>
+            <SortMenu />
           </div>
         )}
       </header>
@@ -524,19 +608,29 @@ export default function Library() {
             </div>
           </div>
         )}
-        {!!books?.length && (home || !query) && <StreakStrip />}
+        {!!books?.length && (home || !query) && <StreakStrip onOpen={() => setStats(true)} />}
         {home && books ? (
           <Home books={books} onLibrary={() => setPref('view', 'library')} />
         ) : (
           <>
-            {shown?.map(b => (
-              <BookRow
-                key={b.id}
-                book={b}
-                onDelete={setToDelete}
-                onSync={b => void openSync(b)}
-                onRename={setToRename}
-              />
+            {shelves.map(g => (
+              <section key={g.name} aria-label={g.name}>
+                {shelves.length > 1 && (
+                  <h2 className="border-b pt-5 pb-2 text-[17px] leading-5 font-extrabold px-safe">
+                    {g.name} <span className="text-[13px] font-normal text-muted-foreground">{g.books.length}</span>
+                  </h2>
+                )}
+                {g.books.map(b => (
+                  <BookRow
+                    key={b.id}
+                    book={b}
+                    finished={finished[b.id]}
+                    onDelete={setToDelete}
+                    onSync={b => void openSync(b)}
+                    onRename={setToRename}
+                  />
+                ))}
+              </section>
             ))}
             {shown && books && books.length > 0 && !shown.length && (
               <p className="px-safe py-8 text-center text-muted-foreground">No books match "{query}".</p>
@@ -570,6 +664,7 @@ export default function Library() {
         </AlertDialogContent>
       </AlertDialog>
 
+      <StatsSheet open={stats} books={books ?? []} onClose={() => setStats(false)} />
       <RenameDialog book={toRename} onClose={() => setToRename(null)} />
       <SyncDialog payload={syncing} onClose={() => setSyncing(null)} />
       <Shortcuts onEdit={s => setShortcut({ k: 'edit', s })} />

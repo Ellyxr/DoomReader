@@ -1,5 +1,6 @@
 import { addBook, hasBook, readdBook } from '@/lib/db'
 import { dropOriginal, keepOriginal } from '@/lib/drive/records'
+import { bookChars } from '@/lib/feed'
 import { SAMPLE_ID, sampleBook } from '@/lib/sample'
 import type { BookFormat, BookMeta, ParsedBook } from '@/lib/types'
 
@@ -38,6 +39,7 @@ function toMeta(id: string, book: ParsedBook, format: BookFormat, file?: File): 
     fileName: file?.name ?? '',
     fileSize: file?.size ?? 0,
     chapterCount: book.chapters.length,
+    chars: bookChars(book.chapters),
     addedAt: Date.now(),
     openedAt: null,
     progress: 0,

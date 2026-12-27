@@ -171,6 +171,14 @@ export async function setPreview(id: string, preview: PostPreview) {
   if (meta) await db.put('books', { ...meta, preview })
 }
 
+/** Fills in the length of a book added before it was kept. Leaves the order of the library alone. */
+export async function setChars(id: string, chars: number) {
+  const tx = (await dbp).transaction('books', 'readwrite')
+  const meta = await tx.store.get(id)
+  if (meta) await tx.store.put({ ...meta, chars })
+  await tx.done
+}
+
 export const MAX_TITLE = 500
 
 /** Gives the book a title of the reader's own. Renaming it back to the file's title forgets the original. */
