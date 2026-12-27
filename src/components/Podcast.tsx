@@ -373,6 +373,7 @@ export function Podcast(props: Props) {
   return (
     <div
       role="dialog"
+      data-podcast
       aria-modal="true"
       aria-label="Podcast mode"
       className={cn(

@@ -35,7 +35,7 @@ What the app does and where each part lives. **Update this file with every chang
 | Notes and quotes | Reply to a post, or hold a word and drag to quote. Notes can be reordered | `hooks/useSentenceSelect`, `lib/highlight`, `lib/notes`, `components/NoteComposer` |
 | Highlight colours | Five muted shades for quotes: sand, stone, sage, slate and clay. The last one used is remembered; change one later by tapping the highlight | `lib/highlightColors`, `components/HighlightPicker`, `.hl-…` in `index.css` |
 | Share quote | A passage as a picture for X, Facebook, Instagram or Threads, in light, sepia or dark | `components/QuoteCardSheet`, `lib/quoteCard` |
-| Read aloud | The device's own voices, 0.8× to 2×, with a full-screen listening mode | `hooks/useSpeech`, `components/Podcast` |
+| Read aloud | The device's own voices, 0.8× to 2×, with a full-screen listening mode. The feed, saved place and streak follow the voice | `hooks/useSpeech`, `components/Podcast` |
 | Sleep timer | Moon button in listening mode: 10 to 60 minutes, or the end of the chapter. The sentence being read is finished first | `components/SleepTimer`, `hooks/useSpeech` (`stopAt`) |
 | Auto-scroll | Next post every 1, 3 or 6 seconds, or a steady glide | `hooks/useAutoScroll` |
 | Word meanings | Hold a word. English only, works offline once downloaded | `components/WordTip`, `lib/dictionary` |
@@ -108,6 +108,7 @@ Works offline, offers updates with a Reload prompt, has app icon shortcuts (Cont
 ## Changes
 
 ### 2026-12-27
+- **Listening keeps your place.** The feed, saved progress and streak now follow podcast mode, and reading aloud from another tab or with the screen off.
 - **Library groups and sorting:** Reading, Unread and Finished, sorted by recent, title, author or progress.
 - **Reading stats**, opened from the streak. Time left also shows on library rows and the reader's Chapters tab.
 - **Books can be finished.** Saved progress used to stop just short of 100%, so finished books never left Home.
