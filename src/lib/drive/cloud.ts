@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 
 import { onPrefsChange } from '@/hooks/prefs'
 import { onBookSaved, onLibraryChange } from '@/lib/db'
+import { onFinishedChange } from '@/lib/finished'
 import { onShortcutsChange } from '@/lib/shortcuts'
 import { onStreakChange } from '@/lib/streak'
 import { account, download, DriveError, forgetAccess, getFile, SignInError, signOut } from './api'
@@ -243,6 +244,7 @@ export function startCloud() {
   onStreakChange(() => changed(AFTER_READING))
   onPrefsChange(() => changed(AFTER_CHANGE))
   onShortcutsChange(() => changed(AFTER_CHANGE))
+  onFinishedChange(() => changed(AFTER_CHANGE))
   addEventListener('online', () => schedule(0))
   addEventListener('offline', () => saved && !running && show({ phase: 'offline', detail: '' }))
   document.addEventListener('visibilitychange', () => {

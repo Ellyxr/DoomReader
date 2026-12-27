@@ -13,7 +13,7 @@ import { addCustomFont, FONT_ACCEPT, removeCustomFont, useCustomFont } from '@/l
 import { MAX_SHORTCUTS, useShortcuts } from '@/lib/shortcuts'
 import { canBadge } from '@/lib/widgets'
 
-type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view' | 'paper' | 'highlight'>
+type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view' | 'paper' | 'highlight' | 'sort'>
 type Option<K extends Choice> = [Prefs[K], string]
 
 const SECTIONS: { [K in Choice]: { title: string; options: Option<K>[] } } = {

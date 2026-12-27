@@ -54,7 +54,8 @@ import { holdBook } from '@/lib/drive/lock'
 import {
   buildPosts,
   buildSegments,
-  CHARS_PER_MIN,
+  fmtMins,
+  minsOf,
   isOn,
   plainText,
   postIndexOfSeg,
@@ -65,6 +66,7 @@ import {
   type Segment,
 } from '@/lib/feed'
 import { segOfQuote } from '@/lib/highlight'
+import { markFinished, takenOff } from '@/lib/finished'
 import type { Highlight } from '@/lib/highlightColors'
 import { bookShown } from '@/lib/morph'
 import { inBookOrder, insertByBook, moved, sortByBook } from '@/lib/notes'
@@ -181,6 +183,8 @@ function Feed({
   const [cur, setCur] = useState(() => postIndexOfSeg(posts, saved.seg))
   const [atEnd, setAtEnd] = useState(false)
   const [rendered, setRendered] = useState(() => cur + 12)
+  /** At the very end of the book. */
+  const bottom = atEnd && rendered >= posts.length
 
   const author: Author = useMemo(
     () => ({
@@ -213,20 +217,20 @@ function Feed({
   const feedY = useRef(0)
 
   // latest values for callbacks that must stay stable (so memoized posts don't re-render)
-  const live = useRef({ posts, cur, likes, marks, notes, tab, meta, segs, chapters })
+  const live = useRef({ posts, cur, bottom, likes, marks, notes, tab, meta, segs, chapters })
   useLayoutEffect(() => {
-    live.current = { posts, cur, likes, marks, notes, tab, meta, segs, chapters }
+    live.current = { posts, cur, bottom, likes, marks, notes, tab, meta, segs, chapters }
   })
 
   /* ---------- saving ---------- */
   const persist = useCallback(() => {
-    const { posts, cur, likes, marks, notes, meta, segs, chapters } = live.current
+    const { posts, cur, bottom, likes, marks, notes, meta, segs, chapters } = live.current
     const p = posts[cur]
     if (!p) return
     const custom = !inBookOrder(notes, segs)
     void saveState(
       { id: meta.id, seg: p.s, likes: [...likes], marks: [...marks], notes, ...(custom ? { notesCustom: true } : {}) },
-      p.pct,
+      bottom ? 100 : p.pct,
       previewOf(p, chapters[p.ch]?.title ?? ''),
     )
     publishReading(meta, posts, cur, ch => chapters[ch]?.title ?? '')
@@ -250,6 +254,18 @@ function Feed({
       flush()
     }
   }, [persist])
+
+  /* ---------- finishing ---------- */
+  const wandered = useRef(false) // the reader has scrolled to another post this visit
+  const wasBottom = useRef(false)
+  useEffect(() => {
+    if (bottom === wasBottom.current) return
+    wasBottom.current = bottom
+    saveSoon()
+    // a book marked as not finished opens where it was left, at its end: that isn't finishing it again
+    if (!bottom || (takenOff(meta.id) && !wandered.current)) return
+    if (markFinished(meta.id)) toast('Book finished', { description: meta.title })
+  }, [bottom, meta, saveSoon])
 
   /* ---------- scrolling ---------- */
   const headerOffset = () => headerRef.current?.getBoundingClientRect().bottom ?? 0
@@ -337,6 +353,7 @@ function Feed({
       if (!el) return
       const i = Number(el.dataset.i)
       if (i !== live.current.cur) {
+        wandered.current = true
         setCur(i)
         saveSoon()
         countRead(i)
@@ -577,7 +594,6 @@ function Feed({
 
   /* ---------- auto-scroll: lasts while the book is open; waits while reading aloud, selecting or writing ---------- */
   const [autoScroll, setAutoScroll] = useState<AutoScroll>('off')
-  const bottom = atEnd && rendered >= posts.length
   const autoDone = autoScroll === 'flow' ? bottom : bottom || cur >= posts.length - 1
   const autoDoneRef = useRef(autoDone)
   useLayoutEffect(() => {
@@ -596,14 +612,14 @@ function Feed({
   const [syncing, setSyncing] = useState<SyncPayload | null>(null)
   const openSync = () => {
     persist()
-    const { posts, cur, likes, marks, notes, meta, segs } = live.current
+    const { posts, cur, bottom, likes, marks, notes, meta, segs } = live.current
     const p = posts[cur]
     if (!p) return
     const custom = !inBookOrder(notes, segs)
     setSyncing({
       id: meta.id,
       title: meta.title,
-      pct: p.pct,
+      pct: bottom ? 100 : p.pct,
       state: { id: meta.id, seg: p.s, likes: [...likes], marks: [...marks], notes, ...(custom ? { notesCustom: true } : {}) },
     })
   }
@@ -615,14 +631,14 @@ function Feed({
   const chapterTop = chapterStart.get(current?.ch ?? 0) ?? 0
   /** Far enough into the chapter that its top is worth a shortcut: the Reading tab grows an arrow. */
   const canGoUp = tab === 'feed' && cur - chapterTop >= 2
-  const pct = atEnd && rendered >= posts.length ? 100 : (current?.pct ?? 0)
+  const pct = bottom ? 100 : (current?.pct ?? 0)
   /** Minutes of reading left in this chapter, from the post at the top of the screen. */
   const minsLeft = useMemo(() => {
     const here = posts[cur]
     if (!here) return 0
     let chars = 0
     for (let i = cur; i < posts.length && posts[i].ch === here.ch; i++) chars += posts[i].len
-    return Math.max(1, Math.round(chars / CHARS_PER_MIN))
+    return minsOf(chars)
   }, [posts, cur])
   const isSample = meta.format === 'sample'
   const { pick } = useImporter()
@@ -746,7 +762,7 @@ function Feed({
         </section>
 
         {tab === 'chapters' && (
-          <ChapterList chapters={chapters} posts={posts} current={current?.ch ?? 0} onOpen={i => jumpTo(i)} />
+          <ChapterList chapters={chapters} posts={posts} current={current?.ch ?? 0} left={bottom ? 0 : posts.slice(cur).reduce((n, p) => n + p.len, 0)} onOpen={i => jumpTo(i)} />
         )}
 
         {tab === 'saved' && <SavedList posts={posts} author={author} likes={likes} marks={marks} onAction={onAction} />}
@@ -1259,11 +1275,14 @@ function ChapterList({
   chapters,
   posts,
   current,
+  left,
   onOpen,
 }: {
   chapters: Chapter[]
   posts: Post[]
   current: number
+  /** Characters left in the book. */
+  left: number
   onOpen: (postIndex: number) => void
 }) {
   const stats = useMemo(() => {
@@ -1279,6 +1298,9 @@ function ChapterList({
 
   return (
     <section>
+      {left > 0 && (
+        <p className="border-b py-3 text-[13px] text-muted-foreground px-safe">{fmtMins(minsOf(left))} left in the book</p>
+      )}
       {chapters.map((c, i) => (
         <button
           key={i}
@@ -1296,7 +1318,7 @@ function ChapterList({
           </span>
           <span className="text-[15px] font-bold">{c.title}</span>
           <span className="text-[13px] text-muted-foreground">
-            {Math.max(1, Math.round(stats[i].len / CHARS_PER_MIN))} min · {stats[i].posts}{' '}
+            {fmtMins(minsOf(stats[i].len))} · {stats[i].posts}{' '}
             {stats[i].posts === 1 ? 'post' : 'posts'}
           </span>
         </button>

@@ -81,6 +81,26 @@ export function notePostRead(): Streak | null {
 
 export const readingDays = () => days
 
+export interface StatDay {
+  key: string
+  date: Date
+  posts: number
+}
+
+/** The last 30 days, oldest first, and the average posts a day over them or since the first day read, if later. */
+export function statsOf(d: Days, now = new Date()): { days: StatDay[]; average: number; span: number } {
+  const list = Array.from({ length: 30 }, (_, k) => {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29 + k)
+    const key = dayKey(date)
+    return { key, date, posts: d[key] ?? 0 }
+  })
+  const first = Object.keys(d).reduce((a, k) => (d[k] && k < a ? k : a), list[29].key)
+  let counted = list.filter(x => x.key >= first)
+  // today isn't over: a day not read on yet shouldn't pull the average down
+  if (counted.length > 1 && !list[29].posts) counted = counted.slice(0, -1)
+  return { days: list, average: counted.reduce((n, x) => n + x.posts, 0) / counted.length, span: counted.length }
+}
+
 /** Checks days from a backup, and puts them in order, oldest first. */
 export function cleanDays(v: unknown): Days {
   if (!v || typeof v !== 'object') return {}
@@ -124,6 +144,7 @@ const subscribe = (l: () => void) => {
 }
 
 export const useStreak = () => useSyncExternalStore(subscribe, () => snapshot)
+export const useReadingDays = () => useSyncExternalStore(subscribe, readingDays)
 export const onStreakChange = (l: () => void) => {
   listeners.add(l)
   return () => void listeners.delete(l)

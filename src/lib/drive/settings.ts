@@ -1,12 +1,13 @@
 import { prefsWith, replacePrefs, usedPrefs, type Prefs } from '@/hooks/prefs'
 import { obj, str } from '@/lib/clean'
+import { cleanFinished, finishedLog, replaceFinished, type Finished } from '@/lib/finished'
 import { cleanShortcuts, currentShortcuts, MAX_SHORTCUTS, replaceShortcuts, type Shortcut } from '@/lib/shortcuts'
 import { cleanDays, mergeDays, readingDays } from '@/lib/streak'
 
 /**
  * The reader's settings, streak and shortcuts, kept in Drive as one small file so they come back with the books.
  *
- * The streak and shortcuts are the reader's, so they stay the same on every device. Settings are the device's: a text
+ * The streak, shortcuts and finished books are the reader's, so they stay the same on every device. Settings are the device's: a text
  * size chosen for a phone shouldn't follow to a laptop. A device only takes them from Drive when it first connects,
  * and only for what is still at its default here.
  */
@@ -14,6 +15,8 @@ export interface Settings {
   prefs: Partial<Prefs>
   days: Record<string, number>
   shortcuts: Shortcut[]
+  /** Missing from files saved before it was kept. */
+  finished?: Finished
   /** Small choices kept under their own keys; whatever reads them checks them. */
   extras: Record<string, string>
 }
@@ -38,6 +41,7 @@ export const localSettings = (): Settings => ({
   prefs: usedPrefs(),
   days: cleanDays(readingDays()),
   shortcuts: currentShortcuts(),
+  finished: finishedLog(),
   extras: pickExtras(k => localStorage.getItem(k)),
 })
 
@@ -45,6 +49,7 @@ export function applySettings(s: Settings) {
   replacePrefs(s.prefs)
   mergeDays(s.days)
   if (!eq(s.shortcuts, currentShortcuts())) replaceShortcuts(s.shortcuts)
+  if (s.finished && !eq(s.finished, finishedLog())) replaceFinished(s.finished)
   for (const [k, v] of Object.entries(s.extras)) if (localStorage.getItem(k) !== v) localStorage.setItem(k, v)
 }
 
@@ -67,8 +72,20 @@ export function unpackSettings(text: string): Settings | null {
     prefs: obj(o.prefs) as Partial<Prefs>,
     days: cleanDays(o.days),
     shortcuts: cleanShortcuts(o.shortcuts),
+    ...(o.finished === undefined ? {} : { finished: cleanFinished(o.finished) }),
     extras: pickExtras(k => raw[k]),
   }
+}
+
+/** Book by book: the side that changed since `base` wins; if both did, the later day. */
+function mergeFinished(here: Finished = {}, there: Finished | undefined, base: Finished | undefined) {
+  if (!there) return here
+  const out: Finished = {}
+  for (const id of new Set([...Object.keys(here), ...Object.keys(there)])) {
+    const [h, t, b] = [here[id], there[id], base?.[id]]
+    out[id] = h === undefined ? t : t === undefined ? h : base && h === b ? t : base && t === b ? h : h > t ? h : t
+  }
+  return cleanFinished(out)
 }
 
 /** `mine` is what this device should have, `file` what Drive should. `base` is what this device last agreed to. */
@@ -84,15 +101,17 @@ export function mergeSettings(here: Settings, there: Settings, base: Settings | 
         ? here.shortcuts
         : [...here.shortcuts, ...there.shortcuts.filter(t => !here.shortcuts.some(h => h.url === t.url))].slice(0, MAX_SHORTCUTS)
 
+  const finished = mergeFinished(here.finished, there.finished, base?.finished)
   const prefs = base ? here.prefs : prefsWith(there.prefs)
   const extras = base ? here.extras : pickExtras(k => here.extras[k] ?? there.extras[k])
   return {
-    mine: { prefs, days, shortcuts, extras },
+    mine: { prefs, days, shortcuts, finished, extras },
     file: {
       // nothing changed here: leave what another device saved
       prefs: base && eq(here.prefs, base.prefs) ? there.prefs : prefs,
       days,
       shortcuts,
+      finished,
       extras: base && eq(here.extras, base.extras) ? there.extras : extras,
     },
   }

@@ -50,7 +50,7 @@ npm run icons      # regenerate app icons from public/favicon.svg
   - The original is kept on the device only until Drive has it. Without Drive it stays, so it can be sent if Drive is
     connected later. Books added before originals were kept get theirs when the same file is added again. Downloaded
     backups don't include originals.
-  - One `Settings.json` holds the settings, reading streak and shortcuts (`settings.ts`). The streak and shortcuts stay the
+  - One `Settings.json` holds the settings, reading streak, shortcuts and finished books (`settings.ts`). All but the settings stay the
     same on every device; settings are only taken from Drive when a device first connects. Custom fonts aren't backed up.
   - A book missing from a device is restored from Drive, never deleted there. Only deleting a book in the app moves its
     Drive copy to the trash, once the time to undo it is over; other devices that have it keep it.

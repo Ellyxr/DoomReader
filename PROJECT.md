@@ -15,9 +15,11 @@ What the app does and where each part lives. **Update this file with every chang
 | Add books | **+** button, drag and drop, or "Open with" on desktop once installed. EPUB and PDF, up to 300 MB. Adding the same file again keeps the existing copy | `components/Importer`, `lib/library`, `lib/parse/` |
 | Share to DoomReader | On Android with the app installed: Share a book from Files or Downloads and pick DoomReader | `lib/shared`, `public/share-sw.js`, `share_target` in `vite.config.ts` |
 | Home tab | The current post of each book in progress. Tap to expand, tap again or hold to open | `components/Home`, `lib/morph` |
-| Library tab | Every book with cover, progress and last opened. Search appears from 4 books up | `pages/Library` |
-| Book menu (⋯) | Rename, continue on another device, download original file, delete. Deleting asks first, then offers Undo for 8 seconds | `pages/Library`, `lib/removeBook` |
+| Library tab | Every book with cover, progress and time left, grouped as Reading, Unread and Finished. Search and sorting (recent, title, author, progress) appear from 4 books up | `pages/Library`, `lib/shelves` |
+| Finished books | Marked on reaching the end, or from the book's menu. The list is kept apart from the books, so the count outlives a deleted book | `lib/finished` |
+| Book menu (⋯) | Rename, mark as finished or not, continue on another device, download original file, delete. Deleting asks first, then offers Undo for 8 seconds | `pages/Library`, `lib/removeBook` |
 | Reading streak | A day counts after 5 new posts. Optional number on the app icon | `lib/streak` |
+| Reading stats | Tap the streak: average posts a day, the last 30 days, books finished, and time left in each book being read | `components/StatsSheet`, `lib/streak` (`statsOf`) |
 | Shortcut links | Up to 3 floating links to other sites. Hold one to edit it | `components/Shortcuts`, `lib/shortcuts` |
 
 ### Reader
@@ -26,7 +28,7 @@ What the app does and where each part lives. **Update this file with every chang
 |---|---|---|
 | Feed | Each chapter is a thread of posts. Short, medium or long posts | `pages/Reader`, `lib/feed`, `components/PostCard` |
 | Pictures | Shown like post media; tap for full screen | `components/PostMedia`, `lib/parse/images` |
-| Header | Progress, minutes left in the chapter, chapter title | `pages/Reader` |
+| Header | Progress, minutes left in the chapter, chapter title. Time left in the book is on the Chapters tab | `pages/Reader` |
 | Tabs | Reading, Chapters, Saved, Notes. Tapping Reading again goes to the top of the chapter | `pages/Reader` |
 | Search | Ignores case and accents. `/` opens it | `lib/feed` (`searchBook`) |
 | Likes, bookmarks | Collected on the Saved tab | `pages/Reader` |
@@ -45,8 +47,8 @@ What the app does and where each part lives. **Update this file with every chang
 | Feature | How it works | Main files |
 |---|---|---|
 | Google Drive backup | Automatic once connected. Saves the original file, a readable copy, and place, likes, bookmarks and notes. Restores on any device after signing in | `lib/drive/`, `components/StoragePanel`, `api/auth/[action].js` |
-| Settings, streak and shortcuts | Part of the Drive backup. The streak and shortcuts stay the same on every device. Settings only return on a new or cleared device; after that each device keeps its own | `lib/drive/settings` |
-| Backup file | Download or restore the library as one `.zip`, from the ⋯ menu at the top. Doesn't include original files, settings, the streak or shortcuts | `lib/backup` |
+| Settings, streak, shortcuts and finished books | Part of the Drive backup. The streak, shortcuts and finished books stay the same on every device. Settings only return on a new or cleared device; after that each device keeps its own | `lib/drive/settings` |
+| Backup file | Download or restore the library as one `.zip`, from the ⋯ menu at the top. Doesn't include original files, settings, the streak, shortcuts or finished books | `lib/backup` |
 | Protected storage | Asks the browser not to clear the library when space runs low | `lib/db`, `components/StoragePanel` |
 | Continue on another device | A QR code or link that carries the place and, optionally, notes | `lib/sync`, `components/SyncDialog`, `components/ScanDialog`, `pages/Sync` |
 
@@ -70,7 +72,7 @@ Works offline, offers updates with a Reload prompt, has app icon shortcuts (Cont
 | `src/lib/drive/api.ts` | Calls to Google Drive |
 | `src/lib/drive/engine.ts` | One backup pass: deletes, restores, uploads |
 | `src/lib/drive/place.ts` | Merges places and notes from two devices |
-| `src/lib/drive/settings.ts` | Packs, checks and merges settings, streak and shortcuts |
+| `src/lib/drive/settings.ts` | Packs, checks and merges settings, streak, shortcuts and finished books |
 | `src/lib/drive/records.ts` | What this device remembers about Drive, and originals waiting to upload |
 | `src/lib/drive/cloud.ts` | When backups run, and the status shown |
 | `src/lib/drive/lock.ts` | Stops a backup from changing a book that is open |
@@ -99,14 +101,16 @@ Works offline, offers updates with a Reload prompt, has app icon shortcuts (Cont
 
 1. Lighter posts: show the book's name and picture once per thread, not on every post
 2. Separate themes for day and night, switching with the phone
-3. Sort and group the library
-4. Export notes and quotes
-5. Search across all books
-6. Add automated tests to the repo
+3. Export notes and quotes
+4. Search across all books
+5. Add automated tests to the repo
 
 ## Changes
 
 ### 2026-12-27
+- **Library groups and sorting:** Reading, Unread and Finished, sorted by recent, title, author or progress.
+- **Reading stats**, opened from the streak. Time left also shows on library rows and the reader's Chapters tab.
+- **Books can be finished.** Saved progress used to stop just short of 100%, so finished books never left Home.
 - **Settings, streak and shortcuts** are now in the Google Drive backup.
 - **Undo** after deleting a book. The Drive copy is only moved to the trash once Undo is no longer offered.
 - **Sleep timer** for read aloud.

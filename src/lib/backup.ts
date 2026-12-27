@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 
 import { addBook, exportBook, getState, hasBook, listBooks, putState } from '@/lib/db'
 import { cleanState, int, mergeState, num, obj, str } from '@/lib/clean'
+import { bookChars } from '@/lib/feed'
 import { safeInline } from '@/lib/parse/html'
 import type { Block, BookFormat, BookImage, BookMeta, Chapter, ReadingState } from '@/lib/types'
 
@@ -108,6 +109,7 @@ function cleanMeta(id: string, v: unknown, chapters: Chapter[]): BookMeta {
     fileName: str(o.fileName, 500),
     fileSize: int(o.fileSize),
     chapterCount: chapters.length,
+    chars: bookChars(chapters),
     // it joins this library now; a book deleted earlier counts as added again (lib/drive)
     addedAt: Date.now(),
     openedAt: openedAt < 0 ? null : openedAt,
