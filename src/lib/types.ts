@@ -1,3 +1,5 @@
+import type { Highlight } from '@/lib/highlightColors'
+
 /**
  * A paragraph (p), heading (h), blockquote line (q) or image (i). `html` only ever contains <em>, <strong> and <br>;
  * for an image it holds the escaped alt text, and `img` names the picture in the book's image store.
@@ -73,6 +75,8 @@ export interface Note {
   /** First segment of the post it was written on, so it stays attached when the post length changes. */
   seg: number
   quote?: string
+  /** The quote's highlight; sand when missing. */
+  color?: Highlight
   text: string
   at: number
 }

@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { ImageIcon, X } from 'lucide-react'
+import { Share, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 
 import { BookAvatar } from '@/components/BookAvatar'
 import { QuoteMark, YouAvatar, type Author } from '@/components/PostCard'
+import { HighlightPicker } from '@/components/HighlightPicker'
 import { Button } from '@/components/ui/button'
+import { usePrefs } from '@/hooks/prefs'
 import { plainText, type Post } from '@/lib/feed'
+import type { Highlight } from '@/lib/highlightColors'
 import type { Note } from '@/lib/types'
 
 const MAX = 10_000
@@ -32,7 +35,7 @@ export function NoteComposer({
   draft: Draft | null
   author: Author
   onClose: () => void
-  onSave: (text: string) => void
+  onSave: (text: string, color: Highlight) => void
   onDelete: () => void
   /** Opens the quote as a shareable picture. */
   onImage: (quote: string) => void
@@ -57,15 +60,17 @@ function Body({
 }: {
   draft: Draft
   author: Author
-  onSave: (text: string) => void
+  onSave: (text: string, color: Highlight) => void
   onDelete: () => void
   onImage: (quote: string) => void
 }) {
   const [text, setText] = useState(draft.note?.text ?? '')
+  const { highlight } = usePrefs()
+  const [color, setColor] = useState<Highlight>(draft.note ? (draft.note.color ?? 'sand') : highlight)
   const quote = draft.note?.quote ?? draft.quote
   // a quote stands on its own; a reply needs words
   const ok = !!quote || text.trim().length > 0
-  const save = () => ok && onSave(text.trim())
+  const save = () => ok && onSave(text.trim(), color)
   const title = draft.note ? (draft.note.text ? 'Edit note' : 'Add a note') : quote ? 'Quote' : 'Reply'
   const action = draft.note || quote ? 'Save' : 'Reply'
 
@@ -86,11 +91,11 @@ function Body({
         {quote && (
           <button
             onClick={() => onImage(quote)}
-            aria-label="Share as image"
-            title="Share as image"
+            aria-label="Share quote"
+            title="Share quote"
             className="grid size-9 place-items-center rounded-full hover:bg-accent"
           >
-            <ImageIcon className="size-5" />
+            <Share className="size-5" />
           </button>
         )}
         {draft.note && (
@@ -114,9 +119,6 @@ function Body({
               <div className="truncate font-bold">{author.title}</div>
               <p className="font-read text-[15px] whitespace-pre-line text-muted-foreground">
                 {excerpt(plainText(draft.post))}
-              </p>
-              <p className="mt-3 text-[15px] text-muted-foreground">
-                Replying to <span className="text-primary">{author.handle}</span>
               </p>
             </div>
           </div>
@@ -149,12 +151,15 @@ function Body({
                   <span className="truncate text-[15px] font-bold">{author.title}</span>
                 </div>
                 <p className="font-read text-[15px]">
-                  <QuoteMark text={quote} />
+                  <QuoteMark text={quote} color={color} />
                 </p>
+                <div className="mt-2">
+                  <HighlightPicker value={color} onChange={setColor} />
+                </div>
               </div>
             )}
-            <p className="mt-3 border-t pt-2 text-right text-[13px] text-muted-foreground">
-              Notes stay on this device.<span className="touch-hide"> Ctrl+Enter to {action.toLowerCase()}.</span>
+            <p className="touch-hide mt-3 border-t pt-2 text-right text-[13px] text-muted-foreground">
+              Ctrl+Enter to {action.toLowerCase()}
             </p>
           </div>
         </div>

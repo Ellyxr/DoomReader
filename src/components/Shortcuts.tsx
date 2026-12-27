@@ -134,7 +134,7 @@ function ShortcutForm({ editing, onClose }: { editing: NonNullable<Editing>; onC
     if (current) updateShortcut(current.id, link, name)
     else {
       addShortcut(link, name)
-      toast('Shortcut added', { description: 'Long-press it (or right-click) to edit or remove it.' })
+      toast('Shortcut added', { description: 'Hold it to edit or remove it.' })
     }
     onClose()
   }
@@ -147,7 +147,7 @@ function ShortcutForm({ editing, onClose }: { editing: NonNullable<Editing>; onC
           <X className="size-5" />
         </Dialog.Close>
       </div>
-      <Dialog.Description className="text-[13px] leading-4 text-muted-foreground">
+      <Dialog.Description className="sr-only">
         Up to {MAX_SHORTCUTS} links, kept on this device. They open in your browser.
       </Dialog.Description>
       <label className="grid gap-1 text-[13px] font-bold text-muted-foreground">
@@ -173,7 +173,7 @@ function ShortcutForm({ editing, onClose }: { editing: NonNullable<Editing>; onC
           value={name}
           maxLength={40}
           onChange={e => setName(e.target.value)}
-          placeholder={cleanUrl(link) ? hostOf(cleanUrl(link)!) : 'Shown when you hover it'}
+          placeholder={cleanUrl(link) ? hostOf(cleanUrl(link)!) : 'Example'}
           className="rounded-full font-normal text-foreground"
         />
       </label>

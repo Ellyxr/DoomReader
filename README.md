@@ -1,5 +1,7 @@
 # DoomReader
 
+For a list of features and files, see [PROJECT.md](PROJECT.md).
+
 Read EPUBs and PDFs as an X-style scrolling feed. Each chapter becomes a thread of posts, with the book's pictures
 attached like tweet media. You can like and bookmark passages, reply with notes, quote highlighted lines, search the
 book and have it read aloud, and the app remembers your place. It's an installable PWA that works offline. Books
@@ -21,7 +23,7 @@ npm run icons      # regenerate app icons from public/favicon.svg
 ## How it works
 
 - **Library** (`src/pages/Library.tsx`): every imported book with its cover, progress and last-opened time, plus
-  search, delete, storage usage, a "protect my library" button (`navigator.storage.persist()`) and backup / restore.
+  search, delete, storage usage, a "Protect" button (`navigator.storage.persist()`) and backup / restore.
 - **Reader** (`src/pages/Reader.tsx`): the feed, with the Reading, Chapters, Saved and Notes tabs. Press `j`/`k` to
   move between posts and `/` to search.
   - **Notes**: the reply button writes a note on a post.
@@ -47,9 +49,11 @@ npm run icons      # regenerate app icons from public/favicon.svg
     above, and a small `.place.json` with the place, likes, bookmarks and notes. The first two are sent once.
   - The original is kept on the device only until Drive has it. Without Drive it stays, so it can be sent if Drive is
     connected later. Books added before originals were kept get theirs when the same file is added again. Downloaded
-    backups don't include originals. Settings, the reading streak, shortcuts and custom fonts aren't backed up.
+    backups don't include originals.
+  - One `Settings.json` holds the settings, reading streak and shortcuts (`settings.ts`). The streak and shortcuts stay the
+    same on every device; settings are only taken from Drive when a device first connects. Custom fonts aren't backed up.
   - A book missing from a device is restored from Drive, never deleted there. Only deleting a book in the app moves its
-    Drive copy to the trash; other devices that have it keep it.
+    Drive copy to the trash, once the time to undo it is over; other devices that have it keep it.
   - Changes made on two devices are merged against what they last agreed on (`place.ts`). A place from Drive is never
     applied while that book is open (`lock.ts`).
 - **Importing** (`src/components/Importer.tsx`): the + button, drag and drop anywhere, and the OS "Open with" menu
@@ -61,7 +65,7 @@ npm run icons      # regenerate app icons from public/favicon.svg
     rejoins hyphenated words. Chapters come from the PDF outline, then from large headings, then from 10-page groups.
     Scanned (image-only) PDFs are rejected, since they have no text to extract.
 - **Feed** (`src/lib/feed.ts`): splits chapters into segments and groups them into posts of the chosen length.
-- **Settings** (`src/hooks/prefs.ts`): theme (light, dark or system), post length, text size and typeface. They are
+- **Settings** (`src/hooks/prefs.ts`): theme (light, sepia, dark or automatic), paper texture, post length, text size, line spacing and typeface. They are
   saved in `localStorage`.
 
 ## Storage

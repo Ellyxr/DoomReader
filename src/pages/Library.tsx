@@ -3,11 +3,9 @@ import {
   Archive,
   Download,
   FileDown,
-  HardDrive,
   MoreHorizontal,
   Pencil,
   Search,
-  ShieldCheck,
   Smartphone,
   Trash2,
   Upload,
@@ -15,13 +13,13 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { cloudLabel, DriveCard } from '@/components/DriveCard'
 import { Fab } from '@/components/Fab'
 import { Home, inProgress } from '@/components/Home'
 import { useImporter } from '@/components/Importer'
 import { ScanDialog } from '@/components/ScanDialog'
 import { SettingsPopover } from '@/components/SettingsPopover'
 import { ShortcutDialog, Shortcuts, type Editing } from '@/components/Shortcuts'
+import { cloudLabel, StoragePanel } from '@/components/StoragePanel'
 import { SyncDialog } from '@/components/SyncDialog'
 import {
   AlertDialog,
@@ -39,7 +37,6 @@ import { Input } from '@/components/ui/input'
 import { setPref, usePrefs } from '@/hooks/prefs'
 import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import {
-  deleteBook,
   getState,
   listBooks,
   MAX_TITLE,
@@ -49,8 +46,10 @@ import {
   storageInfo,
   type StorageInfo,
 } from '@/lib/db'
-import { forgetInDrive, originalOf, useCloud } from '@/lib/drive/cloud'
+import { connect, originalOf, useCloud } from '@/lib/drive/cloud'
+import { UNDO_MS } from '@/lib/drive/records'
 import { hash } from '@/lib/parse/html'
+import { removeBook } from '@/lib/removeBook'
 import { GOAL, useStreak } from '@/lib/streak'
 import type { SyncPayload } from '@/lib/sync'
 import type { BookMeta } from '@/lib/types'
@@ -58,13 +57,6 @@ import { cn } from '@/lib/utils'
 import { publishLibrary } from '@/lib/widgets'
 
 const FORMAT = { epub: 'EPUB', pdf: 'PDF', sample: 'Sample' } as const
-
-function bytes(n: number) {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`
-  return `${(n / 1024 ** 3).toFixed(1)} GB`
-}
 
 function ago(t: number) {
   const m = Math.round((Date.now() - t) / 60000)
@@ -154,6 +146,28 @@ function BookRow({
   )
 }
 
+async function deleteWithUndo(b: BookMeta) {
+  try {
+    const undo = await removeBook(b.id)
+    const t = toast(`Deleted ${b.title}`, {
+      duration: UNDO_MS,
+      action: undo && {
+        label: 'Undo',
+        onClick: () =>
+          void undo().catch(e => {
+            console.error(e)
+            toast.error(`Could not bring back ${b.title}`, { description: 'Add the file again to get it back.' })
+          }),
+      },
+    })
+    // toasts wait while a pointer is over them; Drive doesn't
+    setTimeout(() => toast.dismiss(t), UNDO_MS)
+  } catch (e) {
+    console.error(e)
+    toast.error(`Could not delete ${b.title}`)
+  }
+}
+
 /** Downloads the EPUB or PDF a book came from. */
 async function saveOriginal(b: BookMeta) {
   const t = toast.loading(`Getting the file of ${b.title}…`)
@@ -198,7 +212,7 @@ function RenameDialog({ book, onClose }: { book: BookMeta | null; onClose: () =>
         <form onSubmit={save} className="grid gap-4">
           <AlertDialogHeader>
             <AlertDialogTitle>Rename book</AlertDialogTitle>
-            <AlertDialogDescription>
+            <AlertDialogDescription className="sr-only">
               Only changes the name shown in DoomReader. The file stays as it is.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -255,7 +269,6 @@ function useBackup() {
       downloadBackup(blob)
       toast.success(`Backed up ${count} ${count === 1 ? 'book' : 'books'}`, {
         id: t,
-        description: 'Keep the file somewhere safe. Restore it here or on another device.',
       })
     } catch (e) {
       console.error(e)
@@ -296,26 +309,6 @@ function useBackup() {
     />
   )
   return { busy, backUp, pickRestore: () => input.current?.click(), field }
-}
-
-function BackupCard({ busy, onBackUp, onRestore }: { busy: boolean; onBackUp: () => void; onRestore: () => void }) {
-  return (
-    <div className="rounded-2xl border p-3">
-      <p className="mb-2 text-foreground">
-        Download your library, notes and place as one file, to keep a copy yourself or to move to another device.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" className="rounded-full font-bold" onClick={onBackUp} disabled={busy}>
-          <Archive />
-          Back up library
-        </Button>
-        <Button size="sm" variant="outline" className="rounded-full font-bold" onClick={onRestore} disabled={busy}>
-          <Upload />
-          Restore
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
@@ -395,48 +388,6 @@ function ViewTabs() {
           {view === v && <i className="absolute bottom-0 left-1/2 h-1 w-14 -translate-x-1/2 rounded-full bg-primary" />}
         </button>
       ))}
-    </div>
-  )
-}
-
-function StorageFooter({
-  info,
-  onPersist,
-  backup,
-  cloud,
-}: {
-  info: StorageInfo | null
-  onPersist: () => void
-  cloud: boolean
-  backup: React.ReactNode
-}) {
-  if (!info?.supported) return <div className="grid gap-3 px-safe py-6 text-[13px]">{backup}</div>
-  return (
-    <div className="grid gap-3 px-safe py-6 text-[13px] text-muted-foreground">
-      <div className="flex items-center gap-2">
-        <HardDrive className="size-4 shrink-0" />
-        <span>
-          {bytes(info.usage)} used on this device{info.quota ? ` of ${bytes(info.quota)} available` : ''}.{' '}
-          {cloud ? 'Books are also kept in your Google Drive.' : 'Books never leave this browser.'}
-        </span>
-      </div>
-      {info.persisted ? (
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-4 shrink-0 text-primary" />
-          <span>Protected storage is on: the browser won't clear your library to free up space.</span>
-        </div>
-      ) : (
-        <div className="rounded-2xl border p-3">
-          <p className="mb-2 text-foreground">
-            Browsers may clear site data when the disk is nearly full. Turn on protected storage to keep your library
-            until you clear it yourself.
-          </p>
-          <Button size="sm" className="rounded-full font-bold" onClick={onPersist}>
-            Protect my library
-          </Button>
-        </div>
-      )}
-      {backup}
     </div>
   )
 }
@@ -529,11 +480,11 @@ export default function Library() {
             <DropdownMenuContent align="end" className="rounded-xl shadow-pop">
               <DropdownMenuItem onSelect={() => void backup.backUp()} disabled={backup.busy || !books?.length}>
                 <Archive />
-                Back up library
+                Download backup
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={backup.pickRestore} disabled={backup.busy}>
                 <Upload />
-                Restore from backup
+                Restore backup
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -559,11 +510,18 @@ export default function Library() {
           <div className="mx-auto max-w-[420px] px-8 py-12">
             <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Your library is empty</h3>
             <p className="mb-5 text-muted-foreground">
-              Add an EPUB or PDF and it will be kept here, on this device, ready to open any time — even offline.
+              Add an EPUB or PDF to start reading.
             </p>
-            <Button className="rounded-full font-bold" onClick={pick}>
-              Add a book
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button className="rounded-full font-bold" onClick={pick}>
+                Add a book
+              </Button>
+              {!cloud.connected && (
+                <Button variant="outline" className="rounded-full font-bold" onClick={connect}>
+                  Restore from Google Drive
+                </Button>
+              )}
+            </div>
           </div>
         )}
         {!!books?.length && (home || !query) && <StreakStrip />}
@@ -583,17 +541,7 @@ export default function Library() {
             {shown && books && books.length > 0 && !shown.length && (
               <p className="px-safe py-8 text-center text-muted-foreground">No books match "{query}".</p>
             )}
-            <StorageFooter
-              info={info}
-              onPersist={persist}
-              cloud={cloud.connected}
-              backup={
-                <>
-                  <DriveCard />
-                  <BackupCard busy={backup.busy} onBackUp={() => void backup.backUp()} onRestore={backup.pickRestore} />
-                </>
-              }
-            />
+            <StoragePanel info={info} onPersist={persist} />
           </>
         )}
         {backup.field}
@@ -604,10 +552,8 @@ export default function Library() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this book?</AlertDialogTitle>
             <AlertDialogDescription>
-              {toDelete?.title} and your place, likes and bookmarks in it will be removed from this device.{' '}
-              {cloud.connected
-                ? "Its copy in Google Drive moves to Drive's trash, where it stays for 30 days."
-                : 'You can add the file again later.'}
+              {toDelete?.title}, with your place, likes, bookmarks and notes.
+              {cloud.connected && " Its Drive copy stays in Drive's trash for 30 days."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -615,10 +561,7 @@ export default function Library() {
             <AlertDialogAction
               className="rounded-full bg-destructive font-bold text-white hover:bg-destructive/90"
               onClick={() => {
-                if (!toDelete) return
-                void forgetInDrive(toDelete.id)
-                  .then(() => deleteBook(toDelete.id))
-                  .then(() => toast(`Deleted ${toDelete.title}`))
+                if (toDelete) void deleteWithUndo(toDelete)
               }}
             >
               Delete

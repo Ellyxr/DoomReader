@@ -1,4 +1,5 @@
 import type { Post } from '@/lib/feed'
+import type { hlClass } from '@/lib/highlightColors'
 import { textOf } from '@/lib/parse/html'
 
 /**
@@ -56,7 +57,8 @@ export function domText(el: Element): PostText {
 }
 
 export interface Mark extends Range {
-  cls: 'hl' | 'sel'
+  /** `hl` with its colour, or `sel`. Only ever these: it goes into the HTML as it is. */
+  cls: `hl ${ReturnType<typeof hlClass>}` | 'sel'
   /** Index of the note, for tapping a highlight. A number, so nothing user-written ends up in an attribute. */
   n?: number
 }

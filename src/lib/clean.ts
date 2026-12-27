@@ -1,3 +1,4 @@
+import { isHighlight } from '@/lib/highlightColors'
 import type { Note, ReadingState } from '@/lib/types'
 
 /*
@@ -21,7 +22,7 @@ export function cleanNotes(v: unknown): Note[] {
     const quote = str(o.quote, 5000)
     // a quote may have no comment; a reply must have one
     if (!id || (!text && !quote)) return []
-    return [{ id, seg: int(o.seg), text, at: num(o.at, Date.now()), ...(quote ? { quote } : {}) }]
+    return [{ id, seg: int(o.seg), text, at: num(o.at, Date.now()), ...(quote ? { quote } : {}), ...(quote && isHighlight(o.color) ? { color: o.color } : {}) }]
   })
 }
 

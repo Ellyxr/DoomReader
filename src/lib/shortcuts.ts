@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** A link the reader keeps as a floating button on Home and Library. Saved on this device only. */
+/** A link the reader keeps as a floating button on Home and Library. Backed up with the library (lib/drive/settings). */
 export interface Shortcut {
   id: string
   url: string
@@ -32,17 +32,21 @@ export const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, '
 /** The site's icon, from DuckDuckGo's icon service: the only outside address the page may load images from. */
 export const faviconOf = (url: string) => `https://icons.duckduckgo.com/ip3/${new URL(url).hostname}.ico`
 
+/** Checks shortcuts from storage or a backup; anything that isn't a web link is dropped. */
+export function cleanShortcuts(raw: unknown): Shortcut[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .flatMap(o => {
+      const url = typeof o?.url === 'string' ? cleanUrl(o.url) : null
+      if (!url || typeof o.id !== 'string') return []
+      return [{ id: o.id.slice(0, 64), url, name: typeof o.name === 'string' ? o.name.slice(0, 40) : hostOf(url) }]
+    })
+    .slice(0, MAX_SHORTCUTS)
+}
+
 function load(): Shortcut[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) || '[]')
-    if (!Array.isArray(raw)) return []
-    return raw
-      .flatMap(o => {
-        const url = typeof o?.url === 'string' ? cleanUrl(o.url) : null
-        if (!url || typeof o.id !== 'string') return []
-        return [{ id: o.id.slice(0, 64), url, name: typeof o.name === 'string' ? o.name.slice(0, 40) : hostOf(url) }]
-      })
-      .slice(0, MAX_SHORTCUTS)
+    return cleanShortcuts(JSON.parse(localStorage.getItem(KEY) || '[]'))
   } catch {
     return []
   }
@@ -81,6 +85,10 @@ export function updateShortcut(id: string, link: string, name: string) {
 export function removeShortcut(id: string) {
   save(shortcuts.filter(s => s.id !== id))
 }
+
+export const currentShortcuts = () => shortcuts
+export const replaceShortcuts = (next: Shortcut[]) => save(next)
+export const onShortcutsChange = (l: () => void) => void listeners.add(l)
 
 const subscribe = (l: () => void) => {
   listeners.add(l)

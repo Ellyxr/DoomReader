@@ -146,7 +146,7 @@ export function WordTip({
             className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-bold hover:bg-accent"
           >
             <Highlighter className="size-4" />
-            Quote sentence
+            Quote
           </button>
           {total > SHOWN && (
             <button

@@ -80,8 +80,7 @@ export default function Sync() {
           <>
             <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Add {view.p.title} first</h3>
             <p className="mb-5 text-muted-foreground">
-              This device doesn't have the book yet. Add the same file you read on the other device and it will open
-              at {view.p.pct}%{extras.length ? `, with your ${extras.join(', ')}` : ''}.
+              Choose the exact file you read on the other device. It will open at {view.p.pct}%{extras.length ? `, with your ${extras.join(', ')}` : ''}.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button className="rounded-full font-bold" onClick={pick}>
@@ -91,9 +90,6 @@ export default function Sync() {
                 <Link to="/">Back to library</Link>
               </Button>
             </div>
-            <p className="mt-4 text-[13px] text-muted-foreground">
-              It has to be the exact same EPUB or PDF. A different download or edition counts as another book.
-            </p>
           </>
         )}
 

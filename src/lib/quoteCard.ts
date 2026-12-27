@@ -6,7 +6,12 @@ import { hash } from '@/lib/parse/html'
  */
 
 export type CardSize = 'x' | 'facebook' | 'instagram' | 'threads'
-export type CardTheme = 'light' | 'dark'
+export type CardTheme = 'light' | 'sepia' | 'dark'
+export const CARD_THEMES: [CardTheme, string][] = [
+  ['light', 'Light'],
+  ['sepia', 'Sepia'],
+  ['dark', 'Dark'],
+]
 
 /** Each network's best-fitting feed picture: the shape it shows whole, at the width it keeps. */
 export const CARD_SIZES: Record<CardSize, { name: string; w: number; h: number; ratio: string }> = {
@@ -26,6 +31,7 @@ export interface CardBook {
 
 const COLORS = {
   light: { bg: '#ffffff', text: '#0f1419', muted: '#536471', rule: '#eff3f4' },
+  sepia: { bg: '#f7eedd', text: '#3d2f20', muted: '#6f5b45', rule: '#e5d7bd' },
   dark: { bg: '#000000', text: '#e7e9ea', muted: '#71767b', rule: '#2f3336' },
 }
 const ACCENT = '#1d9bf0'

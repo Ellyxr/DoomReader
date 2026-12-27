@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 
+import { onPrefsChange } from '@/hooks/prefs'
 import { onBookSaved, onLibraryChange } from '@/lib/db'
+import { onShortcutsChange } from '@/lib/shortcuts'
+import { onStreakChange } from '@/lib/streak'
 import { account, download, DriveError, forgetAccess, getFile, SignInError, signOut } from './api'
 import { syncAll } from './engine'
-import { clearRecords, dropOriginal, getOriginal, getRecord, queueDelete } from './records'
+import { clearRecords, DELETE_AFTER, dropOriginal, getOriginal, getRecord, queueDelete } from './records'
 
 /**
  * Backing up to Google Drive by itself: when the app opens, shortly after anything changes, when the app is put away,
@@ -140,7 +143,8 @@ async function run() {
       if (result.restored)
         toast.success(`Restored ${result.restored} ${result.restored === 1 ? 'book' : 'books'} from Google Drive`)
       if (result.deferred) next = LOOK_AGAIN
-      show({ phase: changes === before ? 'saved' : 'waiting', detail: '' })
+      if (result.undoable) next = DELETE_AFTER
+      show({ phase: changes === before && !result.undoable ? 'saved' : 'waiting', detail: '' })
       if (changes !== before) next = AFTER_CHANGE
     }
   } catch (e) {
@@ -236,6 +240,9 @@ export function startCloud() {
 
   onLibraryChange(() => changed(AFTER_CHANGE))
   onBookSaved(() => changed(AFTER_READING))
+  onStreakChange(() => changed(AFTER_READING))
+  onPrefsChange(() => changed(AFTER_CHANGE))
+  onShortcutsChange(() => changed(AFTER_CHANGE))
   addEventListener('online', () => schedule(0))
   addEventListener('offline', () => saved && !running && show({ phase: 'offline', detail: '' }))
   document.addEventListener('visibilitychange', () => {

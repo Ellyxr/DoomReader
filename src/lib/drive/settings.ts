@@ -1,0 +1,99 @@
+import { prefsWith, replacePrefs, usedPrefs, type Prefs } from '@/hooks/prefs'
+import { obj, str } from '@/lib/clean'
+import { cleanShortcuts, currentShortcuts, MAX_SHORTCUTS, replaceShortcuts, type Shortcut } from '@/lib/shortcuts'
+import { cleanDays, mergeDays, readingDays } from '@/lib/streak'
+
+/**
+ * The reader's settings, streak and shortcuts, kept in Drive as one small file so they come back with the books.
+ *
+ * The streak and shortcuts are the reader's, so they stay the same on every device. Settings are the device's: a text
+ * size chosen for a phone shouldn't follow to a laptop. A device only takes them from Drive when it first connects,
+ * and only for what is still at its default here.
+ */
+export interface Settings {
+  prefs: Partial<Prefs>
+  days: Record<string, number>
+  shortcuts: Shortcut[]
+  /** Small choices kept under their own keys; whatever reads them checks them. */
+  extras: Record<string, string>
+}
+
+const VERSION = 1
+const EXTRAS = ['doomreader:card', 'doomreader:tts-rate', 'doomreader:podcast-mode']
+
+const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+export const sameSettings = (a: Settings, b: Settings) => eq(a, b)
+
+/** Always in the same order, so equal extras have equal JSON. */
+const pickExtras = (get: (k: string) => unknown) => {
+  const out: Record<string, string> = {}
+  for (const k of EXTRAS) {
+    const v = get(k)
+    if (typeof v === 'string') out[k] = str(v, 500)
+  }
+  return out
+}
+
+export const localSettings = (): Settings => ({
+  prefs: usedPrefs(),
+  days: cleanDays(readingDays()),
+  shortcuts: currentShortcuts(),
+  extras: pickExtras(k => localStorage.getItem(k)),
+})
+
+export function applySettings(s: Settings) {
+  replacePrefs(s.prefs)
+  mergeDays(s.days)
+  if (!eq(s.shortcuts, currentShortcuts())) replaceShortcuts(s.shortcuts)
+  for (const [k, v] of Object.entries(s.extras)) if (localStorage.getItem(k) !== v) localStorage.setItem(k, v)
+}
+
+export const packSettings = (s: Settings) =>
+  new Blob([JSON.stringify({ app: 'doomreader', v: VERSION, ...s })], { type: 'application/json' })
+
+/** Reads a settings file back, treating it as untrusted. Null if it isn't one. */
+export function unpackSettings(text: string): Settings | null {
+  let o: Record<string, unknown>
+  try {
+    o = obj(JSON.parse(text))
+  } catch {
+    return null
+  }
+  if (o.app !== 'doomreader') return null
+  if (Number(o.v) > VERSION) throw new Error('Your backup was made by a newer DoomReader. Reload to update the app.')
+  const raw = obj(o.extras)
+  return {
+    // each one is checked before it is used (prefsWith)
+    prefs: obj(o.prefs) as Partial<Prefs>,
+    days: cleanDays(o.days),
+    shortcuts: cleanShortcuts(o.shortcuts),
+    extras: pickExtras(k => raw[k]),
+  }
+}
+
+/** `mine` is what this device should have, `file` what Drive should. `base` is what this device last agreed to. */
+export function mergeSettings(here: Settings, there: Settings, base: Settings | null): { mine: Settings; file: Settings } {
+  const most: Record<string, number> = { ...here.days }
+  for (const [k, n] of Object.entries(there.days)) most[k] = Math.max(most[k] ?? 0, n)
+  const days = cleanDays(most)
+
+  const shortcuts =
+    base && eq(here.shortcuts, base.shortcuts)
+      ? there.shortcuts
+      : base && eq(there.shortcuts, base.shortcuts)
+        ? here.shortcuts
+        : [...here.shortcuts, ...there.shortcuts.filter(t => !here.shortcuts.some(h => h.url === t.url))].slice(0, MAX_SHORTCUTS)
+
+  const prefs = base ? here.prefs : prefsWith(there.prefs)
+  const extras = base ? here.extras : pickExtras(k => here.extras[k] ?? there.extras[k])
+  return {
+    mine: { prefs, days, shortcuts, extras },
+    file: {
+      // nothing changed here: leave what another device saved
+      prefs: base && eq(here.prefs, base.prefs) ? there.prefs : prefs,
+      days,
+      shortcuts,
+      extras: base && eq(here.extras, base.extras) ? there.extras : extras,
+    },
+  }
+}

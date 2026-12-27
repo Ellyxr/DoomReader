@@ -3,12 +3,34 @@ import type { BookMeta } from '@/lib/types'
 import { createFolder, download, DriveError, getFile, listFiles, patchFile, putFile, type DriveFile } from './api'
 import { mergePlace, packPlace, placeOf, samePlace, unpackPlace, type Place } from './place'
 import { bookLock } from './lock'
-import { dropDelete, dropOriginal, dropRecord, getOriginal, getRecord, isDeleted, listDeletes, putRecord, type BookRecord } from './records'
+import {
+  DELETE_AFTER,
+  dropDelete,
+  dropOriginal,
+  dropRecord,
+  getOriginal,
+  getRecord,
+  getSettingsRecord,
+  isDeleted,
+  listDeletes,
+  putRecord,
+  putSettingsRecord,
+  type BookRecord,
+} from './records'
+import {
+  applySettings,
+  localSettings,
+  mergeSettings,
+  packSettings,
+  sameSettings,
+  unpackSettings,
+  type Settings,
+} from './settings'
 
 /**
  * One pass of keeping the library and Drive the same. In a "DoomReader" folder, each book has up to three files: the
  * EPUB or PDF it came from; a zip with its text and pictures, in the same format as a downloaded backup; and a small
- * JSON file with its place. The first two are sent once.
+ * JSON file with its place. The first two are sent once. One more file holds the settings, streak and shortcuts.
  *
  * Nothing in Drive is removed because it is missing here. Only a book the reader deleted goes, and it goes to Drive's
  * trash; its place file stays behind, marked, so other devices know not to send the book again.
@@ -48,14 +70,16 @@ interface Remote {
   books: Map<string, DriveFile>
   places: Map<string, DriveFile>
   originals: Map<string, DriveFile>
+  settings: DriveFile | null
 }
 
 async function readRemote(): Promise<Remote> {
-  const r: Remote = { folder: null, books: new Map(), places: new Map(), originals: new Map() }
+  const r: Remote = { folder: null, books: new Map(), places: new Map(), originals: new Map(), settings: null }
   for (const f of await listFiles()) {
     const { kind, book } = f.appProperties ?? {}
     // oldest first, and the oldest wins, so devices that made the same file at once settle on one
     if (kind === 'folder') r.folder ??= f
+    else if (kind === 'settings') r.settings ??= f
     else if (book && kind === 'book' && !r.books.has(book)) r.books.set(book, f)
     else if (book && kind === 'place' && !r.places.has(book)) r.places.set(book, f)
     else if (book && kind === 'original' && !r.originals.has(book)) r.originals.set(book, f)
@@ -65,16 +89,25 @@ async function readRemote(): Promise<Remote> {
 
 /**
  * `deferred` counts books whose newer place in Drive has to wait until they are closed here; `noOriginal`, books added
- * before originals were kept, whose file is neither here nor in Drive.
+ * before originals were kept, whose file is neither here nor in Drive; `undoable`, that a book deleted just now is
+ * still in Drive in case the reader takes it back.
  */
-export async function syncAll(report: Report): Promise<{ restored: number; deferred: number; noOriginal: number }> {
+export async function syncAll(
+  report: Report,
+): Promise<{ restored: number; deferred: number; noOriginal: number; undoable: boolean }> {
   const remote = await readRemote()
 
+  let undoable = false
   for (const { id, at } of await listDeletes()) {
     const meta = await getMeta(id)
     if (meta) {
       // added again since; or else it is just being deleted, and the next pass will see it gone
       if (meta.addedAt > at) await dropDelete(id)
+      continue
+    }
+    if (Math.abs(Date.now() - at) < DELETE_AFTER) {
+      undoable = true
+      remote.books.delete(id) // not to be restored meanwhile
       continue
     }
     const rec = await getRecord(id)
@@ -102,6 +135,8 @@ export async function syncAll(report: Report): Promise<{ restored: number; defer
 
   let folder: string | undefined
   const folderId = async () => (folder ??= (remote.folder ?? (await createFolder('DoomReader', props('folder')))).id)
+
+  await syncSettings(remote.settings, folderId)
 
   let restored = 0
   // one damaged file must not keep the other books from being restored or sent, but it is reported at the end
@@ -144,7 +179,39 @@ export async function syncAll(report: Report): Promise<{ restored: number; defer
     if (!(await syncPlace(b, rec, remote.places.get(b.id), folderId))) deferred++
   }
   if (damaged) throw damaged
-  return { restored, deferred, noOriginal }
+  return { restored, deferred, noOriginal, undoable }
+}
+
+async function syncSettings(listed: DriveFile | null, folderId: () => Promise<string>) {
+  const rec = getSettingsRecord()
+  const file = listed ?? (rec ? await getFile(rec.file) : null)
+  const upload = async (s: Settings) =>
+    putFile(
+      packSettings(s),
+      file
+        ? { name: file.name }
+        : {
+            name: 'Settings.json',
+            mimeType: 'application/json',
+            parents: [await folderId()],
+            appProperties: props('settings'),
+          },
+      file?.id,
+    )
+  if (!file) {
+    const mine = localSettings()
+    const sent = await upload(mine)
+    return putSettingsRecord({ file: sent.id, md5: sent.md5Checksum, base: mine })
+  }
+  const base = rec?.file === file.id ? rec.base : null
+  if (base && rec?.md5 === file.md5Checksum && sameSettings(localSettings(), base)) return
+
+  const there = unpackSettings(await (await download(file.id)).text())
+  const here = localSettings()
+  const merged = there ? mergeSettings(here, there, base) : { mine: here, file: here }
+  applySettings(merged.mine)
+  const after = there && sameSettings(merged.file, there) ? file : await upload(merged.file)
+  putSettingsRecord({ file: file.id, md5: after.md5Checksum, base: merged.mine })
 }
 
 /** Sends the book's own file if it is still waiting here. Returns whether Drive has it. */

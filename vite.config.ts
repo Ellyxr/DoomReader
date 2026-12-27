@@ -66,7 +66,15 @@ export default defineConfig({
             accept: { 'application/epub+zip': ['.epub'], 'application/pdf': ['.pdf'] },
           },
         ],
-        launch_handler: { client_mode: 'focus-existing' },
+        // Android's share menu, from Files, Downloads or any other app; answered by public/share-sw.js
+        share_target: {
+          action: './share',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'books', accept: ['application/epub+zip', 'application/pdf', '.epub', '.pdf'] }] },
+        },
+        // not focus-existing: that leaves the page where it is, so a shared file or an icon shortcut would go unanswered
+        launch_handler: { client_mode: 'navigate-existing' },
         // long-press the app icon
         shortcuts: [
           {
@@ -89,7 +97,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         // the pdf.js worker is ~1 MB; precache it so PDFs import offline
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}', 'widgets/*.json'],
-        importScripts: ['widgets-sw.js'],
+        importScripts: ['widgets-sw.js', 'share-sw.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // shortcut favicons, so the buttons keep their faces offline
         runtimeCaching: [

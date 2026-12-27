@@ -9,12 +9,12 @@ import {
   GripVertical,
   Headphones,
   Highlighter,
-  ImageIcon,
   MessageSquarePlus,
   Pause,
   Pencil,
   Play,
   Search,
+  Share,
   Square,
   X,
 } from 'lucide-react'
@@ -22,8 +22,8 @@ import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 
 import { BookAvatar } from '@/components/BookAvatar'
-import { Fab } from '@/components/Fab'
 import { PinIcon } from '@/components/icons'
+import { HighlightPicker } from '@/components/HighlightPicker'
 import { useImporter } from '@/components/Importer'
 import { NoteComposer, type Draft } from '@/components/NoteComposer'
 import { Podcast } from '@/components/Podcast'
@@ -39,10 +39,11 @@ import {
   type PostAction,
 } from '@/components/PostCard'
 import { SettingsPopover } from '@/components/SettingsPopover'
+import type { Sleep } from '@/components/SleepTimer'
 import { SyncDialog } from '@/components/SyncDialog'
 import { Button } from '@/components/ui/button'
 import { WordTip } from '@/components/WordTip'
-import { usePrefs } from '@/hooks/prefs'
+import { setPref, usePrefs } from '@/hooks/prefs'
 import { useAutoScroll, type AutoScroll } from '@/hooks/useAutoScroll'
 import { useReorder } from '@/hooks/useReorder'
 import { useSentenceSelect } from '@/hooks/useSentenceSelect'
@@ -64,6 +65,7 @@ import {
   type Segment,
 } from '@/lib/feed'
 import { segOfQuote } from '@/lib/highlight'
+import type { Highlight } from '@/lib/highlightColors'
 import { bookShown } from '@/lib/morph'
 import { inBookOrder, insertByBook, moved, sortByBook } from '@/lib/notes'
 import { GOAL, notePostRead } from '@/lib/streak'
@@ -455,13 +457,14 @@ function Feed({
     setNotes(next)
     persist()
   }
-  const saveDraft = (text: string) => {
+  const saveDraft = (text: string, color: Highlight) => {
     if (!draft) return
     const { post, quote, note } = draft
-    if (note) setAndSaveNotes(notes.map(n => (n.id === note.id ? { ...n, text } : n)))
+    if (quote || note?.quote) setPref('highlight', color)
+    if (note) setAndSaveNotes(notes.map(n => (n.id === note.id ? { ...n, text, ...(n.quote ? { color } : {}) } : n)))
     else {
       const seg = quote ? segOfQuote(post, quote) : post.s
-      const added = { id: newId(), seg, text, at: Date.now(), ...(quote ? { quote } : {}) }
+      const added = { id: newId(), seg, text, at: Date.now(), ...(quote ? { quote, color } : {}) }
       setAndSaveNotes(insertByBook(notes, added, segs))
       toast(quote ? 'Quote saved to Notes' : 'Reply saved to Notes')
     }
@@ -505,12 +508,11 @@ function Feed({
   const saveQuote = () => {
     if (!sel) return
     const post = posts[sel.post]
-    const note: Note = { id: newId(), seg: segOfQuote(post, sel.quote), quote: sel.quote, text: '', at: Date.now() }
+    const note: Note = { id: newId(), seg: segOfQuote(post, sel.quote), quote: sel.quote, color: prefs.highlight, text: '', at: Date.now() }
     setAndSaveNotes(insertByBook(notes, note, segs))
     clearSel()
     vibrateOnce()
     toast('Quote saved', {
-      description: 'Tap the highlight any time to add a note.',
       action: { label: 'Add note', onClick: () => setDraft({ post, note }) },
     })
   }
@@ -527,15 +529,30 @@ function Feed({
   }, [sel, draft, clearSel])
 
   /* ---------- read aloud ---------- */
+  const [sleep, setSleep] = useState<Sleep>(null)
   const speech = useSpeech(
     posts,
     i => {
       if (live.current.tab === 'feed') scrollToPost(i, true)
     },
     () => toast('Read aloud stopped', { description: 'This browser could not play its voice.' }),
+    // a sleep timer lets the sentence finish, then pauses at the next one
+    (from, to) => {
+      const { posts } = live.current
+      const stop = sleep === 'chapter' ? posts[from]?.ch !== posts[to]?.ch : !!sleep && Date.now() >= sleep.until
+      if (stop) setSleep(null)
+      return stop
+    },
   )
+  // the timer ends with the listening
+  if (sleep && speech.post === null && !speech.playing) setSleep(null)
   const chapterTitle = chapters[posts[speech.post ?? cur]?.ch ?? 0]?.title ?? ''
-  const toggleSpeech = () => (speech.playing ? speech.pause() : speech.play(speech.post ?? cur))
+  const toggleSpeech = () => {
+    if (speech.playing) return speech.pause()
+    // one that ran out while paused must not stop this
+    if (sleep && sleep !== 'chapter' && Date.now() >= sleep.until) setSleep(null)
+    speech.play(speech.post ?? cur)
+  }
 
   /* ---------- podcast mode: read-aloud full screen, minimized to the small player ---------- */
   const [podcast, setPodcast] = useState(false)
@@ -599,6 +616,14 @@ function Feed({
   /** Far enough into the chapter that its top is worth a shortcut: the Reading tab grows an arrow. */
   const canGoUp = tab === 'feed' && cur - chapterTop >= 2
   const pct = atEnd && rendered >= posts.length ? 100 : (current?.pct ?? 0)
+  /** Minutes of reading left in this chapter, from the post at the top of the screen. */
+  const minsLeft = useMemo(() => {
+    const here = posts[cur]
+    if (!here) return 0
+    let chars = 0
+    for (let i = cur; i < posts.length && posts[i].ch === here.ch; i++) chars += posts[i].len
+    return Math.max(1, Math.round(chars / CHARS_PER_MIN))
+  }, [posts, cur])
   const isSample = meta.format === 'sample'
   const { pick } = useImporter()
 
@@ -620,7 +645,7 @@ function Feed({
           <div className="min-w-0 flex-1">
             <div className="truncate text-[17px] leading-[22px] font-extrabold">{meta.title}</div>
             <div className="truncate text-[13px] leading-4 text-muted-foreground tabular-nums">
-              {pct}% · {chapters[current?.ch ?? 0]?.title}
+              {pct}% · <span title="Left in this chapter">{minsLeft} min left</span> · {chapters[current?.ch ?? 0]?.title}
             </div>
           </div>
           <button
@@ -798,6 +823,8 @@ function Feed({
         rate={speech.rate}
         meta={meta}
         chapter={chapterTitle}
+        sleep={sleep}
+        onSleep={setSleep}
         onToggle={toggleSpeech}
         onSkip={speech.skip}
         onRate={speech.setRate}
@@ -817,9 +844,6 @@ function Feed({
       />
 
       <QuoteCardSheet card={card} book={cardBook} onClose={() => setCard(null)} />
-
-      {/* the player bars sit along the bottom, left of the + button */}
-      <Fab />
     </div>
   )
 }
@@ -845,6 +869,7 @@ function SelectionBar({
   onImage: () => void
   onClose: () => void
 }) {
+  const { highlight } = usePrefs()
   const btn =
     'flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[13px] font-bold active:scale-[0.97] transition-transform'
   return (
@@ -870,13 +895,16 @@ function SelectionBar({
             <X className="size-5" />
           </button>
         </div>
-        {count > 0 && (
-          <p className="touch-only mb-2.5 text-[12px] text-muted-foreground">
-            {count} {count === 1 ? 'word' : 'words'} · drag while holding, or tap another word to extend
-          </p>
-        )}
+        <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+          <HighlightPicker value={highlight} onChange={h => setPref('highlight', h)} />
+          {count > 0 && (
+            <p className="touch-only text-right text-[12px] leading-4 text-muted-foreground">
+              {count} {count === 1 ? 'word' : 'words'} · tap another to extend
+            </p>
+          )}
+        </div>
         <div className="grid grid-cols-4 gap-2">
-          <button onClick={onSave} className={cn(btn, 'bg-primary text-white hover:bg-[#1a8cd8]')}>
+          <button onClick={onSave} className={cn(btn, 'bg-primary text-white hover:bg-primary/90')}>
             <Highlighter className="size-5" />
             Save quote
           </button>
@@ -889,8 +917,8 @@ function SelectionBar({
             Copy
           </button>
           <button onClick={onImage} className={cn(btn, 'bg-secondary hover:bg-accent')}>
-            <ImageIcon className="size-5" />
-            Image
+            <Share className="size-5" />
+            Share quote
           </button>
         </div>
       </div>
@@ -925,13 +953,13 @@ function Player({
       style={{
         bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
         left: 'calc(max(16px, (100vw - 600px) / 2 + 16px) + env(safe-area-inset-left, 0px))',
-        maxWidth: 'calc(min(100vw, 600px) - 32px - 56px - 12px)',
+        maxWidth: 'calc(min(100vw, 600px) - 32px)',
       }}
     >
       <button
         onClick={onToggle}
         aria-label={playing ? 'Pause' : 'Resume'}
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white hover:bg-[#1a8cd8]"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white hover:bg-primary/90"
       >
         {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
       </button>
@@ -978,15 +1006,10 @@ function AutoScrollBar({ mode, onMode }: { mode: Exclude<AutoScroll, 'off'>; onM
       style={{
         bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
         left: 'calc(max(16px, (100vw - 600px) / 2 + 16px) + env(safe-area-inset-left, 0px))',
-        maxWidth: 'calc(min(100vw, 600px) - 32px - 56px - 12px)',
+        maxWidth: 'calc(min(100vw, 600px) - 32px)',
       }}
     >
-      <span className="min-w-0 flex-1 truncate pr-1 text-[13px]">
-        <b className="block font-bold">Auto-scrolling</b>
-        <span className="text-muted-foreground">
-          {mode === 'flow' ? 'Steady glide' : `Next post every ${mode}s`}
-        </span>
-      </span>
+      <b className="min-w-0 flex-1 truncate pr-1 text-[13px] font-bold">Auto-scroll</b>
       <button
         onClick={() => onMode(next)}
         aria-label={`Speed ${name(mode)}, change to ${name(next)}`}
@@ -1044,13 +1067,7 @@ function SearchResults({
   onOpen: (seg: number) => void
 }) {
   const { hits, total, length } = useMemo(() => searchBook(segs, query), [segs, query])
-  if (length < 2)
-    return (
-      <div className="mx-auto max-w-[420px] px-8 py-12">
-        <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Search this book</h3>
-        <p className="text-muted-foreground">Find a word, a name or a line you remember. Tap a result to read from there.</p>
-      </div>
-    )
+  if (length < 2) return null
   if (!hits.length)
     return (
       <div className="mx-auto max-w-[420px] px-8 py-12">
@@ -1120,11 +1137,10 @@ function NotesList({
   if (!notes.length)
     return (
       <div className="mx-auto max-w-[420px] px-8 py-12">
-        <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Your notes live here</h3>
+        <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">No notes yet</h3>
         <p className="text-muted-foreground">
-          <span className="touch-only">Hold a word in any post and drag to select more, then save it as a quote. </span>
-          <span className="touch-hide">Select words in any post to save them as a quote. </span>
-          Tap reply on a post to write a note about it.
+          <span className="touch-only">Hold a word and drag to save a quote, or tap reply to write a note.</span>
+          <span className="touch-hide">Select words to save a quote, or click reply to write a note.</span>
         </p>
       </div>
     )
@@ -1169,12 +1185,10 @@ function NotesList({
               )
             }
           >
-            {n.text ? (
+            {n.text && (
               <button onClick={() => onEdit(n)} className="block w-full text-left" aria-label="Edit note">
                 <p className="mt-0.5 text-[15px] whitespace-pre-wrap break-words">{n.text}</p>
               </button>
-            ) : (
-              <p className="mt-0.5 text-[15px] text-muted-foreground">Saved a quote</p>
             )}
             <button
               onClick={() => onOpen(n)}
@@ -1187,7 +1201,7 @@ function NotesList({
                 <span className="shrink-0 text-muted-foreground">· {post ? `${post.pct}%` : ''}</span>
               </span>
               <span className="line-clamp-4 font-read text-[15px] leading-normal">
-                {n.quote ? <QuoteMark text={n.quote} /> : text}
+                {n.quote ? <QuoteMark text={n.quote} color={n.color} /> : text}
               </span>
             </button>
             <div className="mb-2 -ml-2 flex">
@@ -1225,12 +1239,11 @@ function WelcomePost({ onOpen }: { onOpen: () => void }) {
     >
       <div className="post-text">
         <p>
-          Add any EPUB or PDF with the blue button, or drop the file anywhere on this page. Each chapter becomes a thread,
-          and your books, place, likes and bookmarks are kept on this device.
+          Add an EPUB or PDF to read it as a feed.
           <span className="touch-only"> Hold a word and drag to quote it.</span>
-          <span className="touch-hide"> Select words to quote them, and press j and k to move between posts.</span>
+          <span className="touch-hide"> Select words to quote them. Press j and k to move between posts.</span>
         </p>
-        <p>Below is a sample: the first two chapters of Pride and Prejudice, which is in the public domain.</p>
+        <p>Here are two chapters of Pride and Prejudice to try.</p>
       </div>
       <button
         onClick={onOpen}
@@ -1309,9 +1322,9 @@ function SavedList({
   if (!list.length)
     return (
       <div className="mx-auto max-w-[420px] px-8 py-12">
-        <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Save posts to find them here</h3>
+        <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Nothing saved yet</h3>
         <p className="text-muted-foreground">
-          Like or bookmark a passage while you read and it will be collected on this tab.
+          Posts you like or bookmark show up here.
         </p>
       </div>
     )

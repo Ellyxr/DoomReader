@@ -83,8 +83,7 @@ export function SyncDialog({ payload, onClose }: { payload: SyncPayload | null; 
             </Dialog.Close>
           </div>
           <Dialog.Description className="text-[13px] leading-4 text-muted-foreground">
-            Scan or open this on a device that has the same book file. It opens at {payload?.pct ?? 0}%. Your place is
-            inside the link itself; nothing is uploaded.
+            Scan on a device that has the same book. It opens at {payload?.pct ?? 0}%.
           </Dialog.Description>
 
           <div className="grid aspect-square place-items-center rounded-xl border bg-white p-2">

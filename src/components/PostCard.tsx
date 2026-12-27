@@ -7,6 +7,7 @@ import { bodyHtml, fmtTime, postImages, type Post } from '@/lib/feed'
 import { findQuote, markHtml, postText, type Mark } from '@/lib/highlight'
 import { linkify } from '@/lib/links'
 import type { Note } from '@/lib/types'
+import { hlClass, type Highlight } from '@/lib/highlightColors'
 import { cn } from '@/lib/utils'
 
 export interface Author {
@@ -46,8 +47,8 @@ export const YouAvatar = ({ className }: { className?: string }) => (
 )
 
 /** The highlighted words of a quote post. */
-export const QuoteMark = ({ text }: { text: string }) => (
-  <mark className="rounded-[3px] bg-[#ffd400]/45 box-decoration-clone px-0.5 text-inherit dark:bg-[#ffd400]/30">
+export const QuoteMark = ({ text, color }: { text: string; color?: Highlight }) => (
+  <mark className={cn('hl-fill rounded-[3px] box-decoration-clone px-0.5 text-inherit', hlClass(color))}>
     {text}
   </mark>
 )
@@ -80,7 +81,7 @@ function NoteReply({ note, onOpen }: { note: Note; onOpen: () => void }) {
         </span>
         {note.quote && (
           <span className="mb-1 line-clamp-2 text-[14px] leading-snug text-muted-foreground">
-            “<QuoteMark text={note.quote} />”
+            “<QuoteMark text={note.quote} color={note.color} />”
           </span>
         )}
         <span className="block whitespace-pre-wrap break-words">{note.text}</span>
@@ -226,7 +227,7 @@ export const PostCard = memo(function PostCard({
     const marks: Mark[] = []
     notes?.forEach((n, k) => {
       const r = n.quote ? findQuote(text, n.quote) : null
-      if (r) marks.push({ ...r, cls: 'hl', n: k })
+      if (r) marks.push({ ...r, cls: `hl ${hlClass(n.color)}`, n: k })
     })
     if (selA !== undefined && selB !== undefined) marks.push({ a: selA, b: selB, cls: 'sel' })
     return markHtml(base, marks)

@@ -81,6 +81,32 @@ export function notePostRead(): Streak | null {
 
 export const readingDays = () => days
 
+/** Checks days from a backup, and puts them in order, oldest first. */
+export function cleanDays(v: unknown): Days {
+  if (!v || typeof v !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(v)
+      .filter(([k, n]) => /^\d{4}-\d\d-\d\d$/.test(k) && Number.isInteger(n) && n > 0 && n < 1e6)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .slice(-KEEP),
+  )
+}
+
+/** Adds days read on other devices. Counts are never lowered, so a day once earned stays earned. */
+export function mergeDays(other: Days) {
+  const next = { ...days }
+  for (const [k, n] of Object.entries(other)) next[k] = Math.max(next[k] ?? 0, n)
+  if (Object.keys(next).every(k => next[k] === days[k])) return
+  days = next
+  try {
+    localStorage.setItem(KEY, JSON.stringify(days))
+  } catch {
+    /* private mode: the streak lasts for this session */
+  }
+  snapshot = streakOf(days)
+  listeners.forEach(l => l())
+}
+
 const subscribe = (l: () => void) => {
   listeners.add(l)
   // the day can turn over while the app is open
