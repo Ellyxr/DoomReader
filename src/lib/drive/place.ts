@@ -1,4 +1,4 @@
-import { cleanState, int, num, obj, str } from '@/lib/clean'
+import { cleanState, dataImage, int, num, obj, str } from '@/lib/clean'
 import type { BookMeta, Note, ReadingState } from '@/lib/types'
 
 /**
@@ -12,13 +12,16 @@ export interface Place {
   /** 0 when never opened. */
   openedAt: number
   state: ReadingState
+  /** A cover the reader chose (types customCover). */
+  cover?: { cover: string; avatar: string }
 }
 
 const VERSION = 1
 
 /** Always the same field order and sorting, so two places are equal exactly when their JSON is. */
-function tidy(id: string, title: string, originalTitle: string, pct: number, openedAt: number, state: unknown): Place {
+function tidy(id: string, title: string, originalTitle: string, pct: number, openedAt: number, state: unknown, pic?: unknown): Place {
   const s = cleanState(id, state ?? {})!
+  const [cover, avatar] = [dataImage(obj(pic).cover), dataImage(obj(pic).avatar)]
   const sorted = (v: number[]) => [...new Set(v)].sort((a, b) => a - b)
   return {
     title,
@@ -26,11 +29,12 @@ function tidy(id: string, title: string, originalTitle: string, pct: number, ope
     pct: Math.min(100, int(pct)),
     openedAt,
     state: { ...s, likes: sorted(s.likes), marks: sorted(s.marks) },
+    ...(cover && avatar ? { cover: { cover, avatar } } : {}),
   }
 }
 
 export const placeOf = (m: BookMeta, state: ReadingState | undefined) =>
-  tidy(m.id, m.title, m.originalTitle ?? '', m.progress, m.openedAt ?? 0, state)
+  tidy(m.id, m.title, m.originalTitle ?? '', m.progress, m.openedAt ?? 0, state, m.customCover && m)
 
 export const samePlace = (a: Place, b: Place) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -47,7 +51,7 @@ export function unpackPlace(id: string, text: string): Place | null {
   }
   if (o.app !== 'doomreader' || o.id !== id) return null
   if (num(o.v) > VERSION) throw new Error('Your backup was made by a newer DoomReader. Reload to update the app.')
-  return tidy(id, str(o.title, 500) || 'Untitled', str(o.originalTitle, 500), num(o.pct), num(o.openedAt), o.state)
+  return tidy(id, str(o.title, 500) || 'Untitled', str(o.originalTitle, 500), num(o.pct), num(o.openedAt), o.state, o.cover)
 }
 
 /**
@@ -93,5 +97,5 @@ export function mergePlace(here: Place, there: Place, base: Place | null): Place
     marks: keep(here.state.marks, there.state.marks, base?.state.marks),
     notes: [...ids].flatMap(note),
     notesCustom: order.custom,
-  })
+  }, base ? pick(p => p.cover ?? null) : (here.cover ?? there.cover))
 }

@@ -1,8 +1,6 @@
 # DoomReader
 
-For a list of features and files, see [PROJECT.md](PROJECT.md).
-
-Read EPUBs and PDFs as an X-style scrolling feed. Each chapter becomes a thread of posts, with the book's pictures
+Read EPUB, PDF, MOBI and TXT books as an X-style scrolling feed. Each chapter becomes a thread of posts, with the book's pictures
 attached like tweet media. You can like and bookmark passages, reply with notes, quote highlighted lines, search the
 book and have it read aloud, and the app remembers your place. It's an installable PWA that works offline. Books
 stay on your device, unless you turn on the Google Drive backup.
@@ -45,12 +43,12 @@ npm run icons      # regenerate app icons from public/favicon.svg
   Restoring adds missing books; for a book already here it keeps this device's place and combines marks and notes.
 - **Google Drive backup** (`src/lib/drive/`): optional. Once connected it runs by itself: when the app opens, after changes,
   when the app is put away and when the connection returns.
-  - Each book has three files in a DoomReader folder: the original EPUB or PDF, a `.doomreader.zip` in the backup format
+  - Each book has three files in a DoomReader folder: the original file, a `.doomreader.zip` in the backup format
     above, and a small `.place.json` with the place, likes, bookmarks and notes. The first two are sent once.
   - The original is kept on the device only until Drive has it. Without Drive it stays, so it can be sent if Drive is
     connected later. Books added before originals were kept get theirs when the same file is added again. Downloaded
     backups don't include originals.
-  - One `Settings.json` holds the settings, reading streak, shortcuts and finished books (`settings.ts`). All but the settings stay the
+  - One `Settings.json` holds the settings, reading streak, shortcuts, daily goal and finished books (`settings.ts`). All but the settings stay the
     same on every device; settings are only taken from Drive when a device first connects. Custom fonts aren't backed up.
   - A book missing from a device is restored from Drive, never deleted there. Only deleting a book in the app moves its
     Drive copy to the trash, once the time to undo it is over; other devices that have it keep it.
@@ -61,6 +59,9 @@ npm run icons      # regenerate app icons from public/favicon.svg
   so adding the same file twice opens the existing copy.
 - **Parsers** (`src/lib/parse/`):
   - EPUB: walks the spine and uses the TOC for chapter titles.
+  - MOBI (`palm.ts`, `mobi.ts`): both the older format and KF8 (AZW3), read without any library. Files with DRM are
+    refused.
+  - TXT: finds the encoding, joins wrapped lines, and makes chapters from lines like "Chapter 4", or parts of even length.
   - PDF: rebuilds lines and paragraphs from positioned text, strips running headers, footers and page numbers, and
     rejoins hyphenated words. Chapters come from the PDF outline, then from large headings, then from 10-page groups.
     Scanned (image-only) PDFs are rejected, since they have no text to extract.

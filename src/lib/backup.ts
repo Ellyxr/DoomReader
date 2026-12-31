@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 
 import { addBook, exportBook, getState, hasBook, listBooks, putState } from '@/lib/db'
-import { cleanState, int, mergeState, num, obj, str } from '@/lib/clean'
+import { cleanState, dataImage, int, mergeState, num, obj, str } from '@/lib/clean'
 import { bookChars } from '@/lib/feed'
 import { safeInline } from '@/lib/parse/html'
 import type { Block, BookFormat, BookImage, BookMeta, Chapter, ReadingState } from '@/lib/types'
@@ -68,9 +68,7 @@ export function saveFile(blob: Blob, name: string) {
 
 /* ---------- validation ---------- */
 
-const dataImage = (v: unknown) =>
-  typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v) ? v : null
-const FORMATS = new Set<BookFormat>(['epub', 'pdf', 'sample'])
+const FORMATS = new Set<BookFormat>(['epub', 'pdf', 'mobi', 'txt', 'sample'])
 const ID = /^[\w-]{1,128}$/
 const IMG_KEY = /^i\d{1,6}$/
 
@@ -106,6 +104,7 @@ function cleanMeta(id: string, v: unknown, chapters: Chapter[]): BookMeta {
     format,
     cover: dataImage(o.cover),
     avatar: dataImage(o.avatar),
+    ...(o.customCover === true && dataImage(o.cover) ? { customCover: true as const } : {}),
     fileName: str(o.fileName, 500),
     fileSize: int(o.fileSize),
     chapterCount: chapters.length,

@@ -13,6 +13,10 @@ export const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFin
 export const int = (v: unknown) => Math.max(0, Math.floor(num(v)))
 export const ints = (v: unknown) => (Array.isArray(v) ? v.filter(n => Number.isInteger(n) && n >= 0) : []) as number[]
 
+/** A picture kept as text, such as a cover. */
+export const dataImage = (v: unknown) =>
+  typeof v === 'string' && v.length < 2_000_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v) ? v : null
+
 export function cleanNotes(v: unknown): Note[] {
   if (!Array.isArray(v)) return []
   return v.flatMap(n => {

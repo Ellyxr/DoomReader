@@ -1,19 +1,27 @@
 import { addBook, hasBook, readdBook } from '@/lib/db'
 import { dropOriginal, keepOriginal } from '@/lib/drive/records'
 import { bookChars } from '@/lib/feed'
+import { isMobi } from '@/lib/parse/palm'
 import { SAMPLE_ID, sampleBook } from '@/lib/sample'
 import type { BookFormat, BookMeta, ParsedBook } from '@/lib/types'
 
-export const ACCEPT = '.epub,.pdf,application/epub+zip,application/pdf'
+export const ACCEPT =
+  '.epub,.pdf,.mobi,.azw,.azw3,.txt,application/epub+zip,application/pdf,application/x-mobipocket-ebook,text/plain' +
+  // Android goes by type, and has none for .mobi
+  (/Android/.test(navigator.userAgent) ? ',application/octet-stream' : '')
+/** What to take from a folder, by name. */
+export const isBookName = (name: string) => /\.(epub|pdf|mobi|azw3?|txt)$/i.test(name)
 
 /** Bigger files are refused before parsing; a book this size would only freeze the tab. */
 export const MAX_BOOK_BYTES = 300 * 1024 * 1024
 
 async function sniff(file: File): Promise<BookFormat | null> {
-  const head = new Uint8Array(await file.slice(0, 5).arrayBuffer())
-  const magic = String.fromCharCode(...head)
+  const head = new Uint8Array(await file.slice(0, 68).arrayBuffer())
+  const magic = String.fromCharCode(...head.subarray(0, 5))
   if (magic.startsWith('%PDF')) return 'pdf'
   if (magic.startsWith('PK')) return /\.pdf$/i.test(file.name) ? null : 'epub'
+  if (isMobi(head)) return 'mobi'
+  if (/\.txt$/i.test(file.name) || (file.type === 'text/plain' && !/\.\w{2,4}$/.test(file.name))) return 'txt'
   return null
 }
 
@@ -67,7 +75,7 @@ const keepFile = (id: string, file: File) =>
 export async function importFile(file: File, onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
   if (file.size > MAX_BOOK_BYTES) throw new Error(`${file.name} is over ${MAX_BOOK_BYTES >> 20} MB, too big to open.`)
   const format = await sniff(file)
-  if (!format) throw new Error(`${file.name} is not an EPUB or PDF.`)
+  if (!format) throw new Error(`${file.name} is not an EPUB, PDF, MOBI or TXT.`)
   const id = await fileId(file)
   if (await hasBook(id)) {
     // the way to save the file of a book added before files were kept
@@ -80,7 +88,11 @@ export async function importFile(file: File, onProgress?: (done: number, total: 
   const book =
     format === 'pdf'
       ? await (await import('@/lib/parse/pdf')).parsePdf(file, onProgress)
-      : await (await import('@/lib/parse/epub')).parseEpub(file, onProgress)
+      : format === 'mobi'
+        ? await (await import('@/lib/parse/mobi')).parseMobi(file, onProgress)
+        : format === 'txt'
+          ? await (await import('@/lib/parse/txt')).parseTxt(file)
+          : await (await import('@/lib/parse/epub')).parseEpub(file, onProgress)
 
   // before the book, so a backup that starts as soon as the book appears finds the file
   const original = await keepFile(id, file)

@@ -7,6 +7,9 @@ import {
   ChevronRight,
   Download,
   FileDown,
+  FolderPlus,
+  ImageOff,
+  ImagePlus,
   MoreHorizontal,
   Pencil,
   Search,
@@ -50,6 +53,7 @@ import {
   renameBook,
   requestPersistence,
   setChars,
+  setCover,
   storageInfo,
   type StorageInfo,
 } from '@/lib/db'
@@ -60,13 +64,13 @@ import { markFinished, markUnfinished, useFinished } from '@/lib/finished'
 import { hash } from '@/lib/parse/html'
 import { removeBook } from '@/lib/removeBook'
 import { shelve, SORTS } from '@/lib/shelves'
-import { GOAL, useReadingDays, useStreak } from '@/lib/streak'
+import { useReadingDays, useStreak } from '@/lib/streak'
 import type { SyncPayload } from '@/lib/sync'
 import type { BookMeta } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { publishLibrary } from '@/lib/widgets'
 
-const FORMAT = { epub: 'EPUB', pdf: 'PDF', sample: 'Sample' } as const
+const FORMAT = { epub: 'EPUB', pdf: 'PDF', mobi: 'MOBI', txt: 'TXT', sample: 'Sample' } as const
 
 function ago(t: number) {
   const m = Math.round((Date.now() - t) / 60000)
@@ -149,6 +153,18 @@ function BookRow({
             <Pencil />
             Rename
           </DropdownMenuItem>
+          {(!book.cover || book.customCover) && (
+            <DropdownMenuItem onSelect={() => pickCover(book)}>
+              <ImagePlus />
+              {book.customCover ? 'Change cover' : 'Add a cover'}
+            </DropdownMenuItem>
+          )}
+          {book.customCover && (
+            <DropdownMenuItem onSelect={() => void setCover(book.id, null)}>
+              <ImageOff />
+              Remove cover
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={() => {
               if (finished) markUnfinished(book.id)
@@ -202,7 +218,28 @@ async function deleteWithUndo(b: BookMeta) {
   }
 }
 
-/** Downloads the EPUB or PDF a book came from. */
+/** Asks for a picture and puts it on the book. */
+function pickCover(b: BookMeta) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const { thumbnailsFromBlob } = await import('@/lib/parse/images')
+      const { cover, avatar } = await thumbnailsFromBlob(file)
+      if (!cover || !avatar) throw new Error('empty picture')
+      await setCover(b.id, { cover, avatar })
+    } catch (e) {
+      console.error(e)
+      toast.error('Could not use that picture', { description: 'Try a JPEG or PNG.' })
+    }
+  }
+  input.click()
+}
+
+/** Downloads the file a book came from. */
 async function saveOriginal(b: BookMeta) {
   const t = toast.loading(`Getting the file of ${b.title}…`)
   try {
@@ -349,17 +386,17 @@ const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
 
 /** The last seven days, today last: a full dot for each day that counted, today filling up as posts are read. Opens the stats. */
 function StreakStrip({ onOpen }: { onOpen: () => void }) {
-  const { count, today, week } = useStreak()
+  const { count, today, goal, week } = useStreak()
   const days = useReadingDays()
   if (!Object.keys(days).length) return null
-  const left = Math.max(0, GOAL - today)
+  const left = Math.max(0, goal - today)
   const sub = !left
     ? 'Today counts.'
     : today
       ? `${left} more ${left === 1 ? 'post' : 'posts'} today`
       : count
-        ? `Read ${GOAL} posts today to keep it going`
-        : `Read ${GOAL} posts in a day to start a streak`
+        ? `Read ${goal} posts today to keep it going`
+        : `Read ${goal} posts in a day to start a streak`
   return (
     <section aria-label="Reading streak" className="relative flex items-center gap-4 border-b py-3 px-safe hover:bg-hover">
       <div className="min-w-0 flex-1">
@@ -375,7 +412,7 @@ function StreakStrip({ onOpen }: { onOpen: () => void }) {
               // today fills like a clock as posts are read
               style={
                 d.today && !d.met && d.posts
-                  ? { background: `conic-gradient(var(--primary) ${(d.posts / GOAL) * 360}deg, var(--secondary) 0)` }
+                  ? { background: `conic-gradient(var(--primary) ${(d.posts / goal) * 360}deg, var(--secondary) 0)` }
                   : undefined
               }
             />
@@ -387,7 +424,7 @@ function StreakStrip({ onOpen }: { onOpen: () => void }) {
             </span>
             <span className="sr-only">
               {d.today ? 'Today' : dayName.format(new Date(`${d.key}T00:00`))}:{' '}
-              {d.met ? 'counted' : `${d.posts} of ${GOAL} posts`}
+              {d.met ? 'counted' : d.today ? `${d.posts} of ${goal} posts` : `${d.posts} ${d.posts === 1 ? 'post' : 'posts'}, not counted`}
             </span>
           </li>
         ))}
@@ -454,7 +491,7 @@ function SortMenu() {
 }
 
 export default function Library() {
-  const { pick } = useImporter()
+  const { pick, pickFolder } = useImporter()
   const install = useInstallPrompt()
   const [books, setBooks] = useState<BookMeta[] | null>(null)
   const [info, setInfo] = useState<StorageInfo | null>(null)
@@ -528,7 +565,7 @@ export default function Library() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-[600px] min-[601px]:border-x">
+    <div className="mx-auto min-h-screen max-w-(--page) min-[601px]:border-x">
       <header className="sticky top-[env(safe-area-inset-top,0px)] z-20 border-b bg-header backdrop-blur-[14px]">
         <div className="flex min-h-[53px] items-center gap-3 py-2 px-safe">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-[15px] font-bold text-white">
@@ -559,6 +596,12 @@ export default function Library() {
               <MoreHorizontal className="size-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="rounded-xl shadow-pop">
+              {pickFolder && (
+                <DropdownMenuItem onSelect={pickFolder}>
+                  <FolderPlus />
+                  Add a folder of books
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => void backup.backUp()} disabled={backup.busy || !books?.length}>
                 <Archive />
                 Download backup
@@ -594,7 +637,7 @@ export default function Library() {
           <div className="mx-auto max-w-[420px] px-8 py-12">
             <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Your library is empty</h3>
             <p className="mb-5 text-muted-foreground">
-              Add an EPUB or PDF to start reading.
+              Add an EPUB, PDF, MOBI or TXT file to start reading.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button className="rounded-full font-bold" onClick={pick}>

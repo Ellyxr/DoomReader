@@ -1,7 +1,7 @@
 import type { BookMeta, Chapter } from '@/lib/types'
+import { charsPerMin, DEFAULT_PACE } from '@/lib/pace'
 import { esc, textOf } from '@/lib/parse/html'
 
-export const CHARS_PER_MIN = 1320 // about 240 words a minute at 5.5 characters a word
 
 export type PostLength = 's' | 'm' | 'l'
 
@@ -176,7 +176,8 @@ export function toggled(set: Set<number>, p: Post) {
 export const bookChars = (chapters: Chapter[]) =>
   chapters.reduce((n, c) => c.blocks.reduce((m, b) => (b.k === 'i' ? m : m + textOf(b.html).length), n), 0)
 
-export const minsOf = (chars: number) => Math.max(1, Math.round(chars / CHARS_PER_MIN))
+/** At this reader's own pace, once it is known. */
+export const minsOf = (chars: number) => Math.max(1, Math.round(chars / charsPerMin()))
 /** Minutes left in a book, by its progress. Null until its length is known. */
 export const minsLeftIn = (b: BookMeta) =>
   b.chars === undefined ? null : minsOf((b.chars * (100 - b.progress)) / 100)
@@ -184,7 +185,8 @@ export const fmtMins = (m: number) =>
   m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
 
 export function fmtTime(chars: number) {
-  const m = chars / CHARS_PER_MIN
+  // a fixed pace: a post's "time" is decoration, and shouldn't change from one day to the next
+  const m = chars / DEFAULT_PACE
   if (m < 1) return 'now'
   if (m < 60) return Math.floor(m) + 'm'
   return Math.floor(m / 60) + 'h'

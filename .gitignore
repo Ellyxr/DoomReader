@@ -26,3 +26,7 @@ dist-ssr
 
 # built from WordNet by scripts/build-dict.mjs
 public/dict
+
+# project notes, kept on this computer only
+CLAUDE.md
+PROJECT.md

@@ -64,7 +64,7 @@ export default function Sync() {
       : []
 
   return (
-    <div className="mx-auto min-h-screen max-w-[600px] min-[601px]:border-x">
+    <div className="mx-auto min-h-screen max-w-(--page) min-[601px]:border-x">
       <div className="mx-auto max-w-[420px] px-8 py-12">
         {view.k === 'bad' && (
           <>

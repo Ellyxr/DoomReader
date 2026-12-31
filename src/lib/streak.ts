@@ -1,17 +1,40 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Reading days. A day counts once GOAL posts were read on it, in any book; the streak is how many counted days run
+ * Reading days. A day counts once the day's goal of posts was read on it, in any book; the streak is how many counted days run
  * back from today, or from yesterday while today is still open. Kept in localStorage as { "2026-11-02": posts }.
  * The widget service worker (public/widgets-sw.js) works the week out the same way: keep the two in step.
  */
 
-export const GOAL = 5
+/** Until the reader sets one. */
+const FIRST_GOAL = 5
+export const MAX_GOAL = 100
 const KEY = 'doomreader:days'
 /** Days older than this are dropped; the longest streak shown is this long. */
 const KEEP = 400
 
 type Days = Record<string, number>
+/** Goals by the day they were set, so that changing the goal leaves the days before it, and the streak, as they were. */
+export type Goals = Record<string, number>
+const GOALS_KEY = 'doomreader:goals'
+
+const DAY = /^\d{4}-\d\d-\d\d$/
+export function cleanGoals(v: unknown): Goals {
+  if (!v || typeof v !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(v)
+      .filter(([k, n]) => DAY.test(k) && Number.isInteger(n) && n >= 1 && n <= MAX_GOAL)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .slice(-500),
+  )
+}
+
+/** The goal on a day: the last one set by then. */
+export function goalOn(goals: Goals, key: string) {
+  let g = FIRST_GOAL
+  for (const k of Object.keys(goals).sort()) if (k <= key) g = goals[k]
+  return g
+}
 
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -25,7 +48,16 @@ function load(): Days {
   }
 }
 
+function loadGoals(): Goals {
+  try {
+    return cleanGoals(JSON.parse(localStorage.getItem(GOALS_KEY) || '{}'))
+  } catch {
+    return {}
+  }
+}
+
 let days = load()
+let goals = loadGoals()
 const listeners = new Set<() => void>()
 
 export interface DayView {
@@ -41,26 +73,29 @@ export interface Streak {
   count: number
   /** Posts read today. */
   today: number
+  /** Posts to read today for it to count. */
+  goal: number
   /** The last seven days, oldest first; the last is today. */
   week: DayView[]
 }
 
 const narrow = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
 
-export function streakOf(d: Days, now = new Date()): Streak {
+export function streakOf(d: Days, g: Goals, now = new Date()): Streak {
   const at = (back: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back)
   const posts = (back: number) => d[dayKey(at(back))] ?? 0
+  const met = (back: number) => posts(back) >= goalOn(g, dayKey(at(back)))
   let count = 0
-  for (let back = posts(0) >= GOAL ? 0 : 1; back < KEEP && posts(back) >= GOAL; back++) count++
+  for (let back = met(0) ? 0 : 1; back < KEEP && met(back); back++) count++
   const week = Array.from({ length: 7 }, (_, k) => {
     const back = 6 - k
     const date = at(back)
-    return { key: dayKey(date), label: narrow.format(date), posts: posts(back), met: posts(back) >= GOAL, today: !back }
+    return { key: dayKey(date), label: narrow.format(date), posts: posts(back), met: met(back), today: !back }
   })
-  return { count, today: posts(0), week }
+  return { count, today: posts(0), goal: goalOn(g, dayKey(now)), week }
 }
 
-let snapshot = streakOf(days)
+let snapshot = streakOf(days, goals)
 
 /** Counts one more post read today. Returns the streak when this post made today count, so it can be celebrated. */
 export function notePostRead(): Streak | null {
@@ -74,12 +109,27 @@ export function notePostRead(): Streak | null {
   } catch {
     /* private mode: the streak lasts for this session */
   }
-  snapshot = streakOf(days)
+  snapshot = streakOf(days, goals)
   listeners.forEach(l => l())
-  return before + 1 === GOAL ? snapshot : null
+  return before + 1 === snapshot.goal ? snapshot : null
 }
 
 export const readingDays = () => days
+export const goalLog = () => goals
+
+export function replaceGoals(next: Goals) {
+  goals = cleanGoals(next)
+  try {
+    localStorage.setItem(GOALS_KEY, JSON.stringify(goals))
+  } catch {
+    /* private mode: it lasts for this session */
+  }
+  snapshot = streakOf(days, goals)
+  listeners.forEach(l => l())
+}
+/** Sets the goal from today on. */
+export const setGoal = (n: number) =>
+  replaceGoals({ ...goals, [dayKey(new Date())]: Math.min(MAX_GOAL, Math.max(1, Math.round(n))) })
 
 export interface StatDay {
   key: string
@@ -123,7 +173,7 @@ export function mergeDays(other: Days) {
   } catch {
     /* private mode: the streak lasts for this session */
   }
-  snapshot = streakOf(days)
+  snapshot = streakOf(days, goals)
   listeners.forEach(l => l())
 }
 
@@ -131,7 +181,7 @@ const subscribe = (l: () => void) => {
   listeners.add(l)
   // the day can turn over while the app is open
   const t = setInterval(() => {
-    const next = streakOf(days)
+    const next = streakOf(days, goals)
     if (next.week[6].key !== snapshot.week[6].key) {
       snapshot = next
       listeners.forEach(f => f())

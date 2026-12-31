@@ -182,6 +182,13 @@ export async function syncAll(
   return { restored, deferred, noOriginal, undoable }
 }
 
+const MIME: Partial<Record<BookMeta['format'], string>> = {
+  epub: 'application/epub+zip',
+  pdf: 'application/pdf',
+  mobi: 'application/x-mobipocket-ebook',
+  txt: 'text/plain',
+}
+
 async function syncSettings(listed: DriveFile | null, folderId: () => Promise<string>) {
   const rec = getSettingsRecord()
   const file = listed ?? (rec ? await getFile(rec.file) : null)
@@ -231,7 +238,7 @@ async function sendOriginal(
       ? await putFile(here.file, meta, file.id)
       : await putFile(here.file, {
           ...meta,
-          mimeType: b.format === 'pdf' ? 'application/pdf' : 'application/epub+zip',
+          mimeType: MIME[b.format] ?? 'application/octet-stream',
           parents: [await folderId()],
         })
     if (Number(file.size) !== here.file.size) throw new DriveError(`${here.name} did not arrive whole. It will try again.`)

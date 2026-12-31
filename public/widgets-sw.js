@@ -11,16 +11,19 @@ const dayKey = d =>
 // Same rule as src/lib/streak.ts: keep the two in step.
 function streakData(raw) {
   const days = (raw && raw.days) || {}
-  const goal = (raw && raw.goal) || 5
+  // goals by the day they were set
+  const goals = Object.entries((raw && raw.goals) || {}).sort(([a], [b]) => (a < b ? -1 : 1))
+  const goalAt = back => goals.reduce((g, [k, n]) => (k <= dayKey(at(back)) ? n : g), 5)
   const now = new Date()
   const at = back => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back)
   const posts = back => days[dayKey(at(back))] || 0
   let count = 0
-  for (let back = posts(0) >= goal ? 0 : 1; back < 400 && posts(back) >= goal; back++) count++
+  const goal = goalAt(0)
+  for (let back = posts(0) >= goal ? 0 : 1; back < 400 && posts(back) >= goalAt(back); back++) count++
   const narrow = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
   const week = Array.from({ length: 7 }, (_, k) => {
     const back = 6 - k
-    const met = posts(back) >= goal
+    const met = posts(back) >= goalAt(back)
     const started = !back && posts(0) > 0
     return {
       mark: met ? '●' : started ? '◐' : '○',

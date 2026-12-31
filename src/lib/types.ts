@@ -37,7 +37,7 @@ export interface ParsedBook {
   images?: Record<string, BookImage>
 }
 
-export type BookFormat = 'epub' | 'pdf' | 'sample'
+export type BookFormat = 'epub' | 'pdf' | 'mobi' | 'txt' | 'sample'
 
 /** One row of the library. Kept apart from the chapters so the library loads without reading every book. */
 export interface BookMeta {
@@ -49,6 +49,8 @@ export interface BookMeta {
   format: BookFormat
   cover: string | null
   avatar: string | null
+  /** The cover is a picture the reader chose, for a book whose file had none. */
+  customCover?: true
   fileName: string
   fileSize: number
   chapterCount: number

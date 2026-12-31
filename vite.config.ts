@@ -47,7 +47,7 @@ export default defineConfig({
       manifest: {
         name: 'DoomReader',
         short_name: 'DoomReader',
-        description: 'Read EPUBs and PDFs as a scrolling feed. Your library stays on your device.',
+        description: 'Read your books as a scrolling feed. Your library stays on your device.',
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
@@ -63,7 +63,12 @@ export default defineConfig({
         file_handlers: [
           {
             action: './',
-            accept: { 'application/epub+zip': ['.epub'], 'application/pdf': ['.pdf'] },
+            accept: {
+              'application/epub+zip': ['.epub'],
+              'application/pdf': ['.pdf'],
+              'application/x-mobipocket-ebook': ['.mobi', '.azw', '.azw3'],
+              'text/plain': ['.txt'],
+            },
           },
         ],
         // Android's share menu, from Files, Downloads or any other app; answered by public/share-sw.js
@@ -71,7 +76,26 @@ export default defineConfig({
           action: './share',
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'books', accept: ['application/epub+zip', 'application/pdf', '.epub', '.pdf'] }] },
+          params: {
+            files: [
+              {
+                name: 'books',
+                accept: [
+                  'application/epub+zip',
+                  'application/pdf',
+                  'application/x-mobipocket-ebook',
+                  // what Android calls a .mobi it has no name for; anything else is refused with a message
+                  'application/octet-stream',
+                  'text/plain',
+                  '.epub',
+                  '.pdf',
+                  '.mobi',
+                  '.azw3',
+                  '.txt',
+                ],
+              },
+            ],
+          },
         },
         // not focus-existing: that leaves the page where it is, so a shared file or an icon shortcut would go unanswered
         launch_handler: { client_mode: 'navigate-existing' },
