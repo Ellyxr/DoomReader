@@ -25,6 +25,7 @@ import { Home, inProgress } from '@/components/Home'
 import { useImporter } from '@/components/Importer'
 import { ScanDialog } from '@/components/ScanDialog'
 import { SettingsPopover } from '@/components/SettingsPopover'
+import { SwipePanes } from '@/components/SwipePanes'
 import { ShortcutDialog, Shortcuts, type Editing } from '@/components/Shortcuts'
 import { StatsSheet } from '@/components/StatsSheet'
 import { cloudLabel, StoragePanel } from '@/components/StoragePanel'
@@ -439,11 +440,13 @@ const TABS = [
   ['library', 'Library'],
 ] as const
 
+const PANES = TABS.map(([v]) => v)
+
 /** Home and Library, as tabs under the header. The last one picked is where the app opens. */
 function ViewTabs() {
   const { view } = usePrefs()
   return (
-    <div role="tablist" aria-label="View" className="flex">
+    <div role="tablist" aria-label="View" className="relative flex">
       {TABS.map(([v, label]) => (
         <button
           key={v}
@@ -459,9 +462,16 @@ function ViewTabs() {
           )}
         >
           {label}
-          {view === v && <i className="absolute bottom-0 left-1/2 h-1 w-14 -translate-x-1/2 rounded-full bg-primary" />}
         </button>
       ))}
+      {/* slides to the chosen tab, or along with a finger (SwipePanes) */}
+      <span
+        aria-hidden
+        className="tab-line pointer-events-none absolute bottom-0 left-0 grid w-1/2 justify-items-center"
+        style={{ '--tab': TABS.findIndex(([v]) => v === view) } as React.CSSProperties}
+      >
+        <i className="h-1 w-14 rounded-full bg-primary" />
+      </span>
     </div>
   )
 }
@@ -615,19 +625,30 @@ export default function Library() {
           <SettingsPopover onScan={() => setScanning(true)} onAddShortcut={() => setShortcut({ k: 'add' })} />
         </div>
         {!!books?.length && <ViewTabs />}
-        {!home && books && books.length > 3 && (
-          <div className="flex items-center gap-1 pb-3 px-safe">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={e => setQuery(e.target.value)}
-                placeholder="Search your library"
-                aria-label="Search your library"
-                className="rounded-full border-transparent bg-secondary pl-10"
-              />
+        {books && books.length > 3 && (
+          // folds away on Home instead of vanishing, so the page below doesn't jump
+          <div
+            inert={home}
+            className={cn(
+              'grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+              home ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr]',
+            )}
+          >
+            <div className="overflow-hidden">
+              <div className="flex items-center gap-1 pb-3 px-safe">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder="Search your library"
+                    aria-label="Search your library"
+                    className="rounded-full border-transparent bg-secondary pl-10"
+                  />
+                </div>
+                <SortMenu />
+              </div>
             </div>
-            <SortMenu />
           </div>
         )}
       </header>
@@ -651,36 +672,46 @@ export default function Library() {
             </div>
           </div>
         )}
-        {!!books?.length && (home || !query) && <StreakStrip onOpen={() => setStats(true)} />}
-        {home && books ? (
-          <Home books={books} onLibrary={() => setPref('view', 'library')} />
-        ) : (
-          <>
-            {shelves.map(g => (
-              <section key={g.name} aria-label={g.name}>
-                {shelves.length > 1 && (
-                  <h2 className="border-b pt-5 pb-2 text-[17px] leading-5 font-extrabold px-safe">
-                    {g.name} <span className="text-[13px] font-normal text-muted-foreground">{g.books.length}</span>
-                  </h2>
-                )}
-                {g.books.map(b => (
-                  <BookRow
-                    key={b.id}
-                    book={b}
-                    finished={finished[b.id]}
-                    onDelete={setToDelete}
-                    onSync={b => void openSync(b)}
-                    onRename={setToRename}
-                  />
-                ))}
-              </section>
-            ))}
-            {shown && books && books.length > 0 && !shown.length && (
-              <p className="px-safe py-8 text-center text-muted-foreground">No books match "{query}".</p>
-            )}
-            <StoragePanel info={info} onPersist={persist} />
-          </>
-        )}
+        <SwipePanes
+          panes={PANES}
+          value={home ? 'home' : 'library'}
+          onChange={v => setPref('view', v)}
+          enabled={!!books?.length}
+          render={pane => (
+            <>
+              {!!books?.length && (pane === 'home' || !query) && <StreakStrip onOpen={() => setStats(true)} />}
+              {pane === 'home' && books ? (
+                <Home books={books} onLibrary={() => setPref('view', 'library')} />
+              ) : (
+                <>
+                  {shelves.map(g => (
+                    <section key={g.name} aria-label={g.name}>
+                      {shelves.length > 1 && (
+                        <h2 className="border-b pt-5 pb-2 text-[17px] leading-5 font-extrabold px-safe">
+                          {g.name} <span className="text-[13px] font-normal text-muted-foreground">{g.books.length}</span>
+                        </h2>
+                      )}
+                      {g.books.map(b => (
+                        <BookRow
+                          key={b.id}
+                          book={b}
+                          finished={finished[b.id]}
+                          onDelete={setToDelete}
+                          onSync={b => void openSync(b)}
+                          onRename={setToRename}
+                        />
+                      ))}
+                    </section>
+                  ))}
+                  {shown && books && books.length > 0 && !shown.length && (
+                    <p className="px-safe py-8 text-center text-muted-foreground">No books match "{query}".</p>
+                  )}
+                  <StoragePanel info={info} onPersist={persist} />
+                </>
+              )}
+            </>
+          )}
+        />
         {backup.field}
       </main>
 
