@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 
 /** Until the reader sets one. */
 const FIRST_GOAL = 5
-export const MAX_GOAL = 100
+export const MAX_GOAL = 999
 const KEY = 'doomreader:days'
 /** Days older than this are dropped; the longest streak shown is this long. */
 const KEEP = 400
@@ -97,7 +97,33 @@ export function streakOf(d: Days, g: Goals, now = new Date()): Streak {
 
 let snapshot = streakOf(days, goals)
 
-/** Counts one more post read today. Returns the streak when this post made today count, so it can be celebrated. */
+/** The day and goal last celebrated on this device. */
+const CHEERED_KEY = 'doomreader:cheered'
+let cheered = ''
+try {
+  cheered = localStorage.getItem(CHEERED_KEY) ?? ''
+} catch {
+  /* private mode */
+}
+
+/**
+ * Whether the goal just met is still to be celebrated here: once a day, and again if the goal was raised since. The
+ * goal may already be passed by then, with posts synced from another device or a goal lowered below what was read.
+ */
+function toCheer({ today, goal }: Streak) {
+  const day = dayKey(new Date())
+  const [d, g] = cheered.split(' ')
+  if (today < goal || (d === day && +g >= goal)) return false
+  cheered = `${day} ${goal}`
+  try {
+    localStorage.setItem(CHEERED_KEY, cheered)
+  } catch {
+    /* private mode: remembered for this session */
+  }
+  return true
+}
+
+/** Counts one more post read today. Returns the streak when today's goal is met and not yet celebrated here. */
 export function notePostRead(): Streak | null {
   const today = dayKey(new Date())
   const before = days[today] ?? 0
@@ -111,7 +137,7 @@ export function notePostRead(): Streak | null {
   }
   snapshot = streakOf(days, goals)
   listeners.forEach(l => l())
-  return before + 1 === snapshot.goal ? snapshot : null
+  return toCheer(snapshot) ? snapshot : null
 }
 
 export const readingDays = () => days

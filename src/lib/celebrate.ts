@@ -1,7 +1,22 @@
 import { still } from '@/lib/motion'
 
 /** The ways to celebrate the day's goal (lib/parties). */
-export const PARTIES = ['confetti', 'fireworks', 'shapes', 'frog', 'critters', 'jeepney', 'videoke', 'capybara'] as const
+export const PARTIES = [
+  'confetti',
+  'fireworks',
+  'shapes',
+  'frog',
+  'critters',
+  'jeepney',
+  'videoke',
+  'capybara',
+  'racecar',
+  'baller',
+  'mama',
+  'shiba',
+  'cat',
+  'chest',
+] as const
 export type Party = (typeof PARTIES)[number]
 
 const KEY = 'doomreader:parties'
@@ -35,13 +50,20 @@ function draw(): Party {
 
 let running = false
 
-/** A few seconds of celebration over the whole screen, a different one each time. It never takes a tap. */
+/**
+ * A few seconds of celebration over the whole screen, a different one each time. It never takes a tap. Where less
+ * movement is asked for, it is a drawn scene that fades in and out and otherwise holds still.
+ */
 export async function celebrate() {
-  if (running || still() || document.hidden) return
+  if (running || document.hidden) return
   running = true
   try {
     const { throwParty } = await import('@/lib/parties')
-    await throwParty(draw())
+    const calm = still()
+    let party = draw()
+    // these two are nothing but movement
+    while (calm && (party === 'confetti' || party === 'fireworks')) party = draw()
+    await throwParty(party, calm)
   } catch (e) {
     console.error(e)
   } finally {

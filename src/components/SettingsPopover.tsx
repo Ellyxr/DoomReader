@@ -144,9 +144,11 @@ function AccentPicker() {
   )
 }
 
-/** Posts a day for the streak. Days already read keep the goal they had. */
+/** Posts a day for the streak, typed or stepped. Days already read keep the goal they had. */
 function GoalStepper() {
   const { goal } = useStreak()
+  // what is being typed, which may be nothing yet; each number in it is saved as it is typed
+  const [draft, setDraft] = useState<string | null>(null)
   const step = 'grid size-8 shrink-0 place-items-center rounded-full border hover:bg-accent disabled:opacity-40'
   return (
     <div className="flex items-center gap-2" role="group" aria-label="Daily goal">
@@ -154,9 +156,28 @@ function GoalStepper() {
       <button aria-label="Fewer posts a day" className={step} disabled={goal <= 1} onClick={() => setGoal(goal - 1)}>
         <Minus className="size-4" />
       </button>
-      <span aria-live="polite" className="w-16 text-center text-[15px] tabular-nums">
-        {goal} {goal === 1 ? 'post' : 'posts'}
-      </span>
+      <label className="flex items-center gap-1.5 text-[15px]">
+        {/* 16px: iPhones zoom the page in on anything smaller */}
+        <input
+          type="text"
+          inputMode="numeric"
+          enterKeyHint="done"
+          autoComplete="off"
+          maxLength={String(MAX_GOAL).length}
+          aria-label="Posts a day"
+          value={draft ?? goal}
+          onFocus={e => e.target.select()}
+          onChange={e => {
+            const typed = e.target.value.replace(/\D/g, '')
+            setDraft(typed)
+            if (+typed >= 1) setGoal(+typed)
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+          className="h-8 w-12 rounded-lg border bg-transparent text-center text-base tabular-nums outline-none focus:border-primary"
+        />
+        <span aria-hidden>{goal === 1 ? 'post' : 'posts'}</span>
+      </label>
       <button aria-label="More posts a day" className={step} disabled={goal >= MAX_GOAL} onClick={() => setGoal(goal + 1)}>
         <Plus className="size-4" />
       </button>
