@@ -214,6 +214,11 @@ html[data-font='custom'] {
   html {
     -webkit-text-size-adjust: 100%;
   }
+  button,
+  [data-slot='button'],
+  .press-row {
+    transition-duration: 150ms;
+  }
   body {
     @apply bg-background font-sans text-[15px] leading-[1.4] text-foreground antialiased;
   }
@@ -355,12 +360,77 @@ html:not(.touch-ui) .touch-only {
   transform: translateX(calc((var(--tab) + var(--swipe, 0)) * 100%));
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-html[data-swiping] .tab-line {
+/* the same under a book's tabs, whose labels differ in width (components/TabLine) */
+.tab-line-fit {
+  --on: max(0, var(--swipe, 0));
+  --back: max(0, -1 * var(--swipe, 0));
+  width: calc(var(--w, 0px) + var(--on) * var(--next-w, 0px) + var(--back) * var(--prev-w, 0px));
+  transform: translateX(calc(var(--x, 0px) + var(--on) * var(--next-x, 0px) + var(--back) * var(--prev-x, 0px)));
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-swiping] :is(.tab-line, .tab-line-fit) {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tab-line {
+  .tab-line,
+  .tab-line-fit {
     transition: none;
+  }
+}
+
+/*
+ * Buttons and rows give a little under a finger. The list of properties stands in for the ones Tailwind's transition-*
+ * classes set, which leave out scale; how long each takes still comes from those classes.
+ */
+button,
+[data-slot='button'],
+.press-row {
+  transition-property: color, background-color, border-color, opacity, filter, box-shadow, transform, translate, scale, rotate;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-swiping]) :is(button, [data-slot='button']):active:not(:disabled) {
+    scale: 0.95;
+  }
+  /* wide ones by about as many pixels */
+  html:not([data-swiping]) button.w-full:active:not(:disabled),
+  html:not([data-swiping]) .press-row:has(> .press-target:active, > * > .press-target:active) {
+    scale: 0.985;
+  }
+}
+
+/* the chosen one of a row of settings: slides to it (Pills in SettingsPopover) */
+.pill-slide {
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* today's dot in the streak: how much of the day's goal is read, as a clock face */
+@property --part {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+.today-dot {
+  background: conic-gradient(var(--primary) calc(var(--part) * 360deg), var(--secondary) 0);
+}
+
+/* the bars in the reading stats rise from their base */
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill-slide {
+    transition: none;
+  }
+  .bar-grow {
+    animation: none;
   }
 }
 
@@ -375,14 +445,6 @@ html[data-swiping] .tab-line {
   animation: post-flash 1.8s ease-out;
 }
 
-@keyframes like-pop {
-  40% {
-    transform: scale(1.3);
-  }
-}
-.like-pop {
-  animation: like-pop 0.3s ease;
-}
 /* podcast mode, word by word: each word lands as it is spoken */
 @keyframes word-pop {
   from {
@@ -396,9 +458,6 @@ html[data-swiping] .tab-line {
 
 @media (prefers-reduced-motion: reduce) {
   .word-pop {
-    animation: none;
-  }
-  .like-pop {
     animation: none;
   }
   .post-flash {

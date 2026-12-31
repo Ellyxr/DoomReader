@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AlignLeft, ChevronDown, Pause, Play, SkipBack, SkipForward, Square, WholeWord } from 'lucide-react'
 
 import { BookAvatar } from '@/components/BookAvatar'
 import { SleepTimer, type Sleep } from '@/components/SleepTimer'
+import { useDragDown } from '@/hooks/useDragDown'
 import { RATES, useSpokenWord } from '@/hooks/useSpeech'
 import { bookColor, NEUTRAL, type BookColor } from '@/lib/color'
 import { speechChunks, type Post } from '@/lib/feed'
@@ -341,10 +342,22 @@ export function Podcast(props: Props) {
     live.current = props
   })
 
+  const screen = useRef<HTMLDivElement>(null)
+  const drag = useDragDown(props.onMinimize)
   const playRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    if (open) playRef.current?.focus({ preventScroll: true })
+    if (!open) return
+    playRef.current?.focus({ preventScroll: true })
+    // opened again while a drag was still sliding it away
+    if (screen.current) screen.current.style.transform = ''
   }, [open])
+  const screenRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      screen.current = el
+      return drag(el)
+    },
+    [drag],
+  )
 
   useEffect(() => {
     if (!open) return
@@ -372,6 +385,7 @@ export function Podcast(props: Props) {
 
   return (
     <div
+      ref={screenRef}
       role="dialog"
       data-podcast
       aria-modal="true"
@@ -380,7 +394,7 @@ export function Podcast(props: Props) {
         'fixed inset-0 z-40 text-white duration-300 motion-reduce:animate-none',
         closing ? 'animate-out ease-in slide-out-to-bottom' : 'animate-in ease-out slide-in-from-bottom',
       )}
-      style={{ background: `linear-gradient(180deg, ${color.bg} 0%, ${color.bg} 35%, ${color.deep} 100%)`, animationFillMode: 'forwards' }}
+      style={{ background: `linear-gradient(180deg, ${color.bg} 0%, ${color.bg} 35%, ${color.deep} 100%)`, animationFillMode: closing ? 'forwards' : undefined }}
       onAnimationEnd={e => {
         if (closing && e.target === e.currentTarget) {
           setMounted(false)
@@ -388,6 +402,11 @@ export function Podcast(props: Props) {
         }
       }}
     >
+      {/* it can be pulled down */}
+      <i
+        aria-hidden
+        className="absolute top-[calc(env(safe-area-inset-top,0px)+6px)] left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-white/35 pointer-fine:hidden"
+      />
       <div className="mx-auto flex h-dvh max-w-[600px] flex-col px-safe pt-[env(safe-area-inset-top,0px)] pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
         <header className="flex h-14 shrink-0 items-center gap-2">
           <button onClick={onMinimize} aria-label="Minimize" title="Minimize (Esc)" className={cn(ghost, '-ml-2 size-11')}>

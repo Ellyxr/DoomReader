@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useRef, type ReactNode } from 'react'
 
 import { BookAvatar } from '@/components/BookAvatar'
 import { BookmarkIcon, HeartIcon, ReplyIcon, ShareIcon, VerifiedIcon, ViewsIcon } from '@/components/icons'
@@ -6,6 +6,7 @@ import { PostMedia } from '@/components/PostMedia'
 import { bodyHtml, fmtTime, postImages, type Post } from '@/lib/feed'
 import { findQuote, markHtml, postText, type Mark } from '@/lib/highlight'
 import { linkify } from '@/lib/links'
+import { pop } from '@/lib/motion'
 import type { Note } from '@/lib/types'
 import { hlClass, type Highlight } from '@/lib/highlightColors'
 import { cn } from '@/lib/utils'
@@ -180,11 +181,17 @@ function Action({
   count?: number
   children: ReactNode
 }) {
+  const icon = useRef<HTMLSpanElement>(null)
+  const ring = useRef<HTMLElement>(null)
   return (
     <button
       aria-label={label}
       aria-pressed={pressed}
-      onClick={onClick}
+      onClick={() => {
+        // here, not when the icon fills in, so posts already liked don't pop as they scroll into view
+        if (pressed !== undefined) pop(icon.current, ring.current, !pressed)
+        onClick()
+      }}
       className={cn(
         'group inline-flex min-h-[34px] items-center rounded-full text-[13px]',
         tone === 'like' ? 'hover:text-like' : 'hover:text-primary',
@@ -193,11 +200,16 @@ function Action({
     >
       <span
         className={cn(
-          'grid size-[34px] place-items-center rounded-full transition-colors',
+          'relative grid size-[34px] place-items-center rounded-full transition-colors',
           tone === 'like' ? 'group-hover:bg-like/10' : 'group-hover:bg-primary/10',
         )}
       >
-        {children}
+        {pressed !== undefined && (
+          <i ref={ring} aria-hidden className="absolute inset-0 rounded-full border-2 border-current opacity-0" />
+        )}
+        <span ref={icon} className="grid">
+          {children}
+        </span>
       </span>
       {!!count && <span className="min-w-4 pr-1 tabular-nums">{count}</span>}
     </button>
@@ -285,7 +297,7 @@ export const PostCard = memo(function PostCard({
           <ReplyIcon className={icon} />
         </Action>
         <Action label="Like" tone="like" pressed={liked} onClick={() => onAction(post, 'like')}>
-          <HeartIcon className={cn(icon, liked && 'like-pop fill-current')} />
+          <HeartIcon className={cn(icon, liked && 'fill-current')} />
         </Action>
         <span
           className="inline-flex min-h-[34px] items-center text-[13px] tabular-nums"

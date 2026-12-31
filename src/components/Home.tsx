@@ -11,6 +11,7 @@ import { useFinished, type Finished } from '@/lib/finished'
 import { leaveHome, openWithMorph } from '@/lib/morph'
 import { groupOf } from '@/lib/shelves'
 import type { BookMeta, PostPreview } from '@/lib/types'
+import { still } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 /** Holding a preview this long goes into the book. */
@@ -19,8 +20,6 @@ const HOLD_MS = 600
 const HOLD_SHOW_MS = 120
 /** A finger that moves this far is scrolling, not holding. */
 const SLOP_PX = 10
-
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export const inProgress = (b: BookMeta, finished: Finished) => groupOf(b, finished) === 'Reading'
 

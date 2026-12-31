@@ -1,3 +1,5 @@
+import { EASE, still } from '@/lib/motion'
+
 /**
  * Opening a book from its Home preview, in three moves: the other previews ease away (leaveHome), the card glides
  * into the same post inside the book (a View Transition), and the posts after it ease in below (arrive). The browser
@@ -9,9 +11,6 @@
 const NAME = 'opening-post'
 /** The longest the screen is held while a big book loads; after this the morph is skipped. */
 const WAIT_MS = 1200
-export const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)' // quick start, soft landing
-
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 let waiting: { id: string; done: () => void } | null = null
 let target: HTMLElement | null = null

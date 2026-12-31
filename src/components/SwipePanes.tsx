@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
+import { EASE, still } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 /** A finger moves this far before it is clear which way it is going. */
@@ -11,41 +12,53 @@ const EDGE_PX = 24
 const FAR = 0.35
 const FAST = 0.4
 const SETTLE_MS = 260
-const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+/** A finger that rested this long first is holding something: a word to select, or a card. Less than either's hold. */
+const REST_MS = 300
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Whether a touch here belongs to something that scrolls sideways itself, such as a row of pictures. */
+function inScroller(target: EventTarget | null, within: Element) {
+  for (let n = target as Element | null; n && n !== within; n = n.parentElement)
+    if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true
+  return false
+}
 
 /**
- * Panes side by side, one on screen, swiped between with a finger. The neighbour is only drawn once a swipe starts. It
- * shows from its top, which is where it lands. `--swipe` on the page is how far along the swipe is (-1 to 1), for the
- * tabs to follow.
+ * Panes side by side, one on screen, swiped between with a finger. The neighbour is only drawn once a swipe starts,
+ * scrolled to where it will be once it lands: its top, or `scrollOf`. Scrolling there is left to `onChange`. `--swipe` on
+ * the page is how far along the swipe is (-1 to 1), for the tabs to follow.
  */
 export function SwipePanes<K extends string>({
   panes,
   value,
   onChange,
   enabled,
+  keep,
+  scrollOf,
   render,
 }: {
   panes: readonly K[]
-  value: K
+  /** Null while something else is shown in their place. */
+  value: K | null
   onChange: (k: K) => void
   enabled: boolean
+  /** A pane that stays in the page, hidden, while another is on screen. */
+  keep?: K
+  scrollOf?: (k: K) => number
   render: (k: K) => ReactNode
 }) {
   const track = useRef<HTMLDivElement>(null)
   /** The neighbour being swiped in: which side it is on, and how far down, to line up with the header. */
   const [peek, setPeek] = useState<{ k: K; side: 1 | -1; top: number } | null>(null)
-  const live = useRef({ value, onChange, panes })
+  const live = useRef({ value, onChange, panes, scrollOf })
   useLayoutEffect(() => {
-    live.current = { value, onChange, panes }
+    live.current = { value, onChange, panes, scrollOf }
   })
 
   useEffect(() => {
     const el = track.current
     if (!el || !enabled) return
     const root = document.documentElement
-    let from: { id: number; x: number; y: number } | null = null
+    let from: { id: number; x: number; y: number; down: PointerEvent } | null = null
     let drag: { to: K; side: 1 | -1; w: number; dx: number; x: number; t: number; v: number } | null = null
     let finish: (() => void) | null = null
 
@@ -72,7 +85,6 @@ export function SwipePanes<K extends string>({
           if (go) live.current.onChange(d.to)
         })
         clear()
-        if (go) scrollTo(0, 0)
       }
       place(go ? -d.side * d.w : 0, d.w, true)
       finish = end
@@ -82,7 +94,8 @@ export function SwipePanes<K extends string>({
     const down = (e: PointerEvent) => {
       if (e.pointerType !== 'touch' || !e.isPrimary) return
       finish?.() // a new swipe can follow at once
-      from = e.clientX < EDGE_PX || e.clientX > innerWidth - EDGE_PX ? null : { id: e.pointerId, x: e.clientX, y: e.clientY }
+      const skip = e.clientX < EDGE_PX || e.clientX > innerWidth - EDGE_PX || inScroller(e.target, el)
+      from = skip ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, down: e }
     }
     const move = (e: PointerEvent) => {
       if (!from || e.pointerId !== from.id) return
@@ -91,12 +104,14 @@ export function SwipePanes<K extends string>({
         const dy = e.clientY - from.y
         if (Math.hypot(dx, dy) <= SLOP_PX) return // the same point at which a held Home card lets go
         const side = dx < 0 ? 1 : -1
-        const { panes, value } = live.current
-        const to = panes[panes.indexOf(value) + side]
-        if (Math.abs(dx) < Math.abs(dy) * 1.3 || !to) return void (from = null)
+        const { panes, value, scrollOf } = live.current
+        const to = value === null ? undefined : panes[panes.indexOf(value) + side]
+        // up or down, nowhere to go, a hold, or something that is dragged itself (a note's handle)
+        if (Math.abs(dx) < Math.abs(dy) * 1.3 || !to || e.timeStamp - from.down.timeStamp > REST_MS || from.down.defaultPrevented)
+          return void (from = null)
         const box = el.getBoundingClientRect()
         const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-        flushSync(() => setPeek({ k: to, side, top: Math.max(0, header - box.top) }))
+        flushSync(() => setPeek({ k: to, side, top: Math.max(0, header - box.top) - (scrollOf?.(to) ?? 0) }))
         drag = { to, side, w: box.width, dx: 0, x: e.clientX, t: e.timeStamp, v: 0 }
         from.x = e.clientX // starts from here, so the page doesn't jump by the distance it took to tell
         el.setPointerCapture(e.pointerId)
@@ -142,10 +157,12 @@ export function SwipePanes<K extends string>({
       <div ref={track} className={cn('relative', enabled && 'min-h-[75dvh] touch-pan-y touch-pinch-zoom')}>
         {panes.map(k => {
           const side = peek?.k === k
-          if (k !== value && !side) return null
+          const off = k !== value && !side
+          if (off && k !== keep) return null
           return (
             <div
               key={k}
+              hidden={off}
               inert={side}
               className={side ? 'absolute w-full' : undefined}
               style={side ? { top: peek.top, left: `${peek.side * 100}%` } : undefined}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Archive,
   ArrowUpDown,
@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { setPref, usePrefs } from '@/hooks/prefs'
+import { useGlide } from '@/hooks/useGlide'
 import { useInstallPrompt } from '@/hooks/useInstallPrompt'
 import {
   getBook,
@@ -62,10 +63,11 @@ import { connect, originalOf, useCloud } from '@/lib/drive/cloud'
 import { UNDO_MS } from '@/lib/drive/records'
 import { bookChars, fmtMins, minsLeftIn } from '@/lib/feed'
 import { markFinished, markUnfinished, useFinished } from '@/lib/finished'
+import { EASE, still } from '@/lib/motion'
 import { hash } from '@/lib/parse/html'
 import { removeBook } from '@/lib/removeBook'
 import { shelve, SORTS } from '@/lib/shelves'
-import { useReadingDays, useStreak } from '@/lib/streak'
+import { useReadingDays, useStreak, type DayView } from '@/lib/streak'
 import type { SyncPayload } from '@/lib/sync'
 import type { BookMeta } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -115,10 +117,10 @@ function BookRow({
 }) {
   const left = book.openedAt ? minsLeftIn(book) : null
   return (
-    <div className="relative flex gap-3 border-b py-3 px-safe hover:bg-hover">
+    <div data-glide={book.id} className="press-row relative flex gap-3 border-b py-3 px-safe hover:bg-hover">
       <Cover book={book} />
       <div className="min-w-0 flex-1">
-        <Link to={`/read/${book.id}`} className="block truncate font-bold after:absolute after:inset-0">
+        <Link to={`/read/${book.id}`} className="press-target block truncate font-bold after:absolute after:inset-0">
           {book.title}
         </Link>
         <div className="truncate text-muted-foreground">{book.author}</div>
@@ -385,6 +387,30 @@ function useBackup() {
 
 const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
 
+/** How full today's dot was when last seen, so it fills from there on coming back from a book. */
+let seen = { day: '', part: 0 }
+
+/** Today's dot in the streak: fills like a clock as posts are read, and gives a little jump when it is full. */
+function TodayDot({ day, goal }: { day: DayView; goal: number }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const part = Math.min(1, day.posts / goal)
+  useEffect(() => {
+    const from = seen.day === day.key ? seen.part : 0
+    seen = { day: day.key, part }
+    if (part <= from || still()) return
+    ref.current?.animate({ '--part': [from, part] } as PropertyIndexedKeyframes, { duration: 900, easing: EASE })
+    if (part === 1)
+      ref.current?.animate([{ scale: 1 }, { scale: 1.45 }, { scale: 1 }], { duration: 420, delay: 700, easing: 'ease-in-out' })
+  }, [day.key, part])
+  return (
+    <span
+      ref={ref}
+      className="today-dot size-3.5 rounded-full ring-1 ring-border"
+      style={{ '--part': part } as React.CSSProperties}
+    />
+  )
+}
+
 /** The last seven days, today last: a full dot for each day that counted, today filling up as posts are read. Opens the stats. */
 function StreakStrip({ onOpen }: { onOpen: () => void }) {
   const { count, today, goal, week } = useStreak()
@@ -399,24 +425,20 @@ function StreakStrip({ onOpen }: { onOpen: () => void }) {
         ? `Read ${goal} posts today to keep it going`
         : `Read ${goal} posts in a day to start a streak`
   return (
-    <section aria-label="Reading streak" className="relative flex items-center gap-4 border-b py-3 px-safe hover:bg-hover">
+    <section aria-label="Reading streak" className="press-row relative flex items-center gap-4 border-b py-3 px-safe hover:bg-hover">
       <div className="min-w-0 flex-1">
-        <button onClick={onOpen} aria-label="Reading stats" className="absolute inset-0" />
+        <button onClick={onOpen} aria-label="Reading stats" className="press-target absolute inset-0" />
         <div className="truncate font-bold">{count ? `${count}-day streak` : 'No streak yet'}</div>
         <div className="truncate text-[13px] leading-4 text-muted-foreground">{sub}</div>
       </div>
       <ol className="flex shrink-0 gap-2">
         {week.map(d => (
           <li key={d.key} className="grid justify-items-center gap-1">
-            <span
-              className={cn('size-3.5 rounded-full', d.met ? 'bg-primary' : 'bg-secondary', d.today && 'ring-1 ring-border')}
-              // today fills like a clock as posts are read
-              style={
-                d.today && !d.met && d.posts
-                  ? { background: `conic-gradient(var(--primary) ${(d.posts / goal) * 360}deg, var(--secondary) 0)` }
-                  : undefined
-              }
-            />
+            {d.today ? (
+              <TodayDot day={d} goal={goal} />
+            ) : (
+              <span className={cn('size-3.5 rounded-full', d.met ? 'bg-primary' : 'bg-secondary')} />
+            )}
             <span
               aria-hidden
               className={cn('text-[11px] leading-none text-muted-foreground', d.today && 'font-bold text-foreground')}
@@ -472,6 +494,16 @@ function ViewTabs() {
       >
         <i className="h-1 w-14 rounded-full bg-primary" />
       </span>
+    </div>
+  )
+}
+
+/** The library's groups of books. A component of its own so it starts afresh, without moving, each time it is shown. */
+function Shelves({ order, query, children }: { order: string; query: string; children: ReactNode }) {
+  const box = useGlide<HTMLDivElement>(order, query)
+  return (
+    <div ref={box} className="relative">
+      {children}
     </div>
   )
 }
@@ -606,12 +638,6 @@ export default function Library() {
               <MoreHorizontal className="size-5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="rounded-xl shadow-pop">
-              {pickFolder && (
-                <DropdownMenuItem onSelect={pickFolder}>
-                  <FolderPlus />
-                  Add a folder of books
-                </DropdownMenuItem>
-              )}
               <DropdownMenuItem onSelect={() => void backup.backUp()} disabled={backup.busy || !books?.length}>
                 <Archive />
                 Download backup
@@ -658,12 +684,19 @@ export default function Library() {
           <div className="mx-auto max-w-[420px] px-8 py-12">
             <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">Your library is empty</h3>
             <p className="mb-5 text-muted-foreground">
-              Add an EPUB, PDF, MOBI or TXT file to start reading.
+              Add EPUB, PDF, MOBI or TXT files. You can pick many at once
+              <span className="hidden pointer-fine:inline">, or drop them on this page</span>.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button className="rounded-full font-bold" onClick={pick}>
-                Add a book
+                Add books
               </Button>
+              {pickFolder && (
+                <Button variant="outline" className="rounded-full font-bold" onClick={pickFolder}>
+                  <FolderPlus />
+                  Add a folder
+                </Button>
+              )}
               {!cloud.connected && (
                 <Button variant="outline" className="rounded-full font-bold" onClick={connect}>
                   Restore from Google Drive
@@ -675,7 +708,10 @@ export default function Library() {
         <SwipePanes
           panes={PANES}
           value={home ? 'home' : 'library'}
-          onChange={v => setPref('view', v)}
+          onChange={v => {
+            setPref('view', v)
+            scrollTo(0, 0)
+          }}
           enabled={!!books?.length}
           render={pane => (
             <>
@@ -683,11 +719,11 @@ export default function Library() {
               {pane === 'home' && books ? (
                 <Home books={books} onLibrary={() => setPref('view', 'library')} />
               ) : (
-                <>
+                <Shelves order={shelves.map(g => [g.name, ...g.books.map(b => b.id)].join()).join('|')} query={query}>
                   {shelves.map(g => (
                     <section key={g.name} aria-label={g.name}>
                       {shelves.length > 1 && (
-                        <h2 className="border-b pt-5 pb-2 text-[17px] leading-5 font-extrabold px-safe">
+                        <h2 data-glide={`group ${g.name}`} className="border-b pt-5 pb-2 text-[17px] leading-5 font-extrabold px-safe">
                           {g.name} <span className="text-[13px] font-normal text-muted-foreground">{g.books.length}</span>
                         </h2>
                       )}
@@ -706,8 +742,10 @@ export default function Library() {
                   {shown && books && books.length > 0 && !shown.length && (
                     <p className="px-safe py-8 text-center text-muted-foreground">No books match "{query}".</p>
                   )}
-                  <StoragePanel info={info} onPersist={persist} />
-                </>
+                  <div data-glide="storage">
+                    <StoragePanel info={info} onPersist={persist} />
+                  </div>
+                </Shelves>
               )}
             </>
           )}

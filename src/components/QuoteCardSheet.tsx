@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { useDragDown } from '@/hooks/useDragDown'
 import { resolvedTheme } from '@/hooks/prefs'
 import { CARD_SIZES, CARD_THEMES, cardFileName, drawCard, type CardBook, type CardSize, type CardTheme } from '@/lib/quoteCard'
 import { cn } from '@/lib/utils'
@@ -35,11 +36,22 @@ export function QuoteCardSheet({
   book: CardBook
   onClose: () => void
 }) {
+  const sheet = useDragDown(onClose)
+  // still shown while the sheet slides away
+  const [last, setLast] = useState(card)
+  if (card && card !== last) setLast(card)
   return (
     <Dialog.Root open={!!card} onOpenChange={o => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0 dark:bg-[rgba(91,112,131,0.4)]" />
-        {card && <Body card={card} book={book} onClose={onClose} />}
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-200 dark:bg-[rgba(91,112,131,0.4)]" />
+        <Dialog.Content
+          ref={sheet}
+          className="fixed inset-x-0 bottom-0 z-[51] mx-auto flex max-h-[100dvh] w-full max-w-[600px] flex-col gap-3 rounded-t-2xl bg-background p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-pop outline-none data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 data-[state=open]:fade-in-0 motion-reduce:animate-none! min-[601px]:top-1/2 min-[601px]:bottom-auto min-[601px]:-translate-y-1/2 min-[601px]:rounded-2xl"
+          onOpenAutoFocus={e => e.preventDefault()}
+        >
+          <i aria-hidden className="mx-auto -mt-2 -mb-1.5 h-1 w-9 rounded-full bg-input pointer-fine:hidden" />
+          {last && <Body key={last.quote} card={last} book={book} onClose={onClose} />}
+        </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   )
@@ -109,10 +121,7 @@ function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onCl
   const { w, h } = CARD_SIZES[size]
   const chip = 'rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors'
   return (
-    <Dialog.Content
-      className="fixed inset-x-0 bottom-0 z-[51] mx-auto flex max-h-[100dvh] w-full max-w-[600px] flex-col gap-3 rounded-t-2xl bg-background p-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] shadow-pop outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 data-[state=open]:fade-in-0 min-[601px]:top-1/2 min-[601px]:bottom-auto min-[601px]:-translate-y-1/2 min-[601px]:rounded-2xl"
-      onOpenAutoFocus={e => e.preventDefault()}
-    >
+    <>
       <div className="flex items-center gap-2">
         <Dialog.Title className="flex-1 text-[17px] font-bold">Share quote</Dialog.Title>
         <Dialog.Close aria-label="Close" className="-mr-2 grid size-9 place-items-center rounded-full hover:bg-accent">
@@ -187,6 +196,6 @@ function Body({ card, book, onClose }: { card: CardRequest; book: CardBook; onCl
           </Button>
         )}
       </div>
-    </Dialog.Content>
+    </>
   )
 }
