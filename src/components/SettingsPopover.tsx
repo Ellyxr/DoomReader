@@ -91,12 +91,12 @@ function Pills<V extends string>({
 }) {
   return (
     <div>
-      <h4 className="mb-1.5 text-[13px] font-bold text-muted-foreground">{title}</h4>
+      <h4 className="mb-1 text-[13px] leading-4 font-bold text-muted-foreground">{title}</h4>
       <ToggleGroup
         type="single"
         value={value}
         onValueChange={v => v && onChange(v as V)}
-        className="w-full gap-1.5"
+        className="w-full gap-1"
         aria-label={title}
       >
         {options.map(([value, label, disabled]) => (
@@ -104,7 +104,7 @@ function Pills<V extends string>({
             key={value}
             value={value}
             disabled={disabled}
-            className="h-auto rounded-full border px-1 py-2 text-sm font-normal hover:bg-accent hover:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-pill data-[state=on]:font-bold data-[state=on]:text-pill-foreground"
+            className="h-auto rounded-full border px-1 py-1 text-sm font-normal hover:bg-accent hover:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-pill data-[state=on]:font-bold data-[state=on]:text-pill-foreground"
           >
             {label}
           </ToggleGroupItem>
@@ -126,7 +126,7 @@ function AccentPicker() {
   const { accent } = usePrefs()
   return (
     <div>
-      <h4 className="mb-0.5 text-[13px] font-bold text-muted-foreground">Accent colour</h4>
+      <h4 className="text-[13px] leading-4 font-bold text-muted-foreground">Accent colour</h4>
       <ColorDots label="Accent colour" options={ACCENT_DOTS} value={accent} onChange={v => setPref('accent', v)} />
     </div>
   )
@@ -164,7 +164,7 @@ function TextSize() {
   const step = 'grid size-8 shrink-0 place-items-center rounded-full border font-bold hover:bg-accent disabled:opacity-40'
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
+      <div className="flex items-baseline justify-between leading-4">
         <h4 id="text-size" className="text-[13px] font-bold text-muted-foreground">
           Text size
         </h4>
@@ -345,7 +345,7 @@ function StreakBadgeSwitch() {
 }
 
 const ROW =
-  'flex items-center gap-2.5 rounded-xl px-1.5 py-2 text-left text-[15px] hover:bg-accent disabled:pointer-events-none disabled:opacity-50'
+  'flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left text-[15px] hover:bg-accent disabled:pointer-events-none disabled:opacity-50'
 
 /** Home and Library's actions: picking up a book from another device, and adding a link shortcut. */
 function LibraryActions({ onScan, onAddShortcut }: { onScan?: () => void; onAddShortcut?: () => void }) {
@@ -406,7 +406,7 @@ export function SettingsPopover({
       <PopoverContent
         align="end"
         sideOffset={6}
-        className="grid max-h-(--radix-popover-content-available-height) w-[min(300px,calc(100vw-24px))] gap-3.5 overflow-y-auto overscroll-contain rounded-2xl p-3.5 shadow-pop"
+        className="grid max-h-(--radix-popover-content-available-height) w-[min(300px,calc(100vw-24px))] gap-2.5 overflow-y-auto overscroll-contain rounded-2xl p-3 shadow-pop"
         collisionPadding={12}
       >
         <Segmented k="theme" />
@@ -431,7 +431,7 @@ export function SettingsPopover({
             {onSync && (
               <PopoverPrimitive.Close
                 onClick={onSync}
-                className="-mx-1.5 -mb-1.5 flex items-center gap-2.5 rounded-xl px-1.5 py-2 text-left text-[15px] hover:bg-accent"
+                className="-mx-1.5 -mb-1.5 flex items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left text-[15px] hover:bg-accent"
               >
                 <Smartphone className="size-[18px] shrink-0" />
                 Continue on another device
