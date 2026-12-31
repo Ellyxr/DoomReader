@@ -101,31 +101,33 @@ function wordTimes(text: string) {
  * post starts so the reader can scroll along. Pausing cancels and remembers the sentence, because
  * `speechSynthesis.pause()` is unreliable on Android; resuming starts that sentence again.
  */
-export function useSpeech(
-  posts: Post[],
-  onPost: (i: number) => void,
-  onFail: () => void,
+export function useSpeech(on: {
+  onPost: (i: number) => void
+  onFail: () => void
+  /** Read to the end of the book. */
+  onEnd: () => void
   /** Asked before going on by itself to a sentence of post `to`, having read one of post `from`: true pauses there. */
-  stopAt: (from: number, to: number) => boolean,
-) {
+  stopAt: (from: number, to: number) => boolean
+}) {
   const [playing, setPlaying] = useState(false)
   const [post, setPost] = useState<number | null>(null)
   /** The sentence being read, as an index into `speechChunks(posts[post])`. */
   const [chunk, setChunk] = useState(0)
   const [rate, setRateState] = useState(loadRate)
 
+  const reading = useRef<Post[]>([])
   const pos = useRef({ post: 0, chunk: 0 })
   const run = useRef(0) // bumped to orphan the callbacks of utterances that were cancelled
   const errors = useRef(0)
   const guess = useRef(0) // the timer stepping through words by estimate
-  const live = useRef({ posts, onPost, onFail, stopAt, rate })
+  const live = useRef({ ...on, rate })
   useEffect(() => {
-    live.current = { posts, onPost, onFail, stopAt, rate }
+    live.current = { ...on, rate }
   })
 
   const speak = useCallback(function speak(goingOn = false) {
     const token = run.current
-    const { posts } = live.current
+    const posts = reading.current
     const from = pos.current.post
     let chunks = posts[pos.current.post] ? speechChunks(posts[pos.current.post]) : []
     // move past finished and empty posts
@@ -134,6 +136,7 @@ export function useSpeech(
       if (pos.current.post >= posts.length) {
         setPlaying(false)
         setPost(null)
+        live.current.onEnd()
         return
       }
       chunks = speechChunks(posts[pos.current.post])
@@ -218,12 +221,13 @@ export function useSpeech(
     speechSynthesis.cancel()
   }
 
-  /** Starts reading at post `from`, or picks up where it paused when `from` is the paused post. */
+  /** Starts reading `posts` at `from`, or picks up where it paused when that is the paused post. */
   const play = useCallback(
-    (from: number) => {
+    (from: number, posts: Post[]) => {
       if (!speechSupported) return
       halt()
-      if (from !== pos.current.post || post === null) pos.current = { post: from, chunk: 0 }
+      if (posts !== reading.current || from !== pos.current.post || post === null) pos.current = { post: from, chunk: 0 }
+      reading.current = posts
       errors.current = 0
       setPlaying(true)
       setPost(pos.current.post)
@@ -235,7 +239,7 @@ export function useSpeech(
   /** Moves `by` sentences back or forward, across posts; keeps reading if it was. */
   const skip = useCallback(
     (by: number) => {
-      const { posts } = live.current
+      const posts = reading.current
       let { post: p, chunk: c } = pos.current
       c += by
       while (c < 0 && p > 0) c += speechChunks(posts[--p]).length
@@ -279,8 +283,7 @@ export function useSpeech(
     [playing, speak],
   )
 
-  // a new post length regroups the posts, so the remembered position no longer means anything
-  useEffect(() => stop, [posts, stop])
+  useEffect(() => stop, [stop])
 
   return { playing, post, chunk, rate, play, pause, stop, skip, setRate }
 }

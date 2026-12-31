@@ -98,7 +98,8 @@ export function Shortcuts({ onEdit }: { onEdit: (s: Shortcut) => void }) {
     <div
       className="fixed z-25 flex gap-2"
       style={{
-        bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
+        // above the small player, when something is being read aloud
+        bottom: 'calc(24px + var(--player, 0px) + env(safe-area-inset-bottom, 0px))',
         left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
       }}
     >

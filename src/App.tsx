@@ -3,6 +3,7 @@ import { createHashRouter, Outlet, RouterProvider, useNavigate } from 'react-rou
 
 import { Importer } from '@/components/Importer'
 import { LinkSheet } from '@/components/LinkSheet'
+import { PlayerProvider } from '@/components/Player'
 import { Toaster } from '@/components/ui/sonner'
 import { usePrefs } from '@/hooks/prefs'
 import { useTabIdentity } from '@/hooks/useTabIdentity'
@@ -24,9 +25,11 @@ function Layout() {
   useEffect(() => setStreakBadge(streakBadge, count), [streakBadge, count])
   return (
     <Importer>
-      <Suspense>
-        <Outlet />
-      </Suspense>
+      <PlayerProvider>
+        <Suspense>
+          <Outlet />
+        </Suspense>
+      </PlayerProvider>
       {/* sit above the floating + button */}
       <Toaster position="bottom-center" offset={88} mobileOffset={{ bottom: 88 }} />
       <LinkSheet />

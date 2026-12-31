@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { BookAvatar } from '@/components/BookAvatar'
 import { useImporter } from '@/components/Importer'
+import { usePlayer } from '@/components/Player'
 import { Button } from '@/components/ui/button'
 import { getBook, getState, onLibraryChange } from '@/lib/db'
 import { applySync, decodeSync, setPendingSync, type SyncPayload } from '@/lib/sync'
@@ -21,6 +22,7 @@ export default function Sync() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
   const { pick } = useImporter()
+  const player = usePlayer()
   const [view, setView] = useState<View>({ k: 'loading' })
   const [busy, setBusy] = useState(false)
 
@@ -50,6 +52,8 @@ export default function Sync() {
   const go = async () => {
     if (view.k !== 'ready') return
     setBusy(true)
+    // the voice is at the old place, and would save it over this one
+    if (player.id === view.p.id) player.quit()
     await applySync(view.p)
     navigate(`/read/${view.p.id}`, { replace: true })
   }

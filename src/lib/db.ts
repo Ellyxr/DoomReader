@@ -166,6 +166,21 @@ export async function saveState(state: ReadingState, progress: number, preview?:
   saved()
 }
 
+/** Moves the place in a book being listened to while its page isn't open, leaving its marks and notes as they are. */
+export async function movePlace(id: string, seg: number, progress: number, preview: PostPreview) {
+  const tx = (await dbp).transaction(['books', 'state'], 'readwrite')
+  const books = tx.objectStore('books')
+  const states = tx.objectStore('state')
+  const [meta, state] = await Promise.all([books.get(id), states.get(id)])
+  // deleted in the meantime: nothing to bring back
+  if (meta) {
+    await states.put({ ...(state ?? { id, likes: [], marks: [] }), seg })
+    await books.put({ ...meta, progress, openedAt: Date.now(), preview })
+  }
+  await tx.done
+  if (meta) changed()
+}
+
 /** Fills in a Home preview for a book read before previews were kept. Leaves the order of the library alone. */
 export async function setPreview(id: string, preview: PostPreview) {
   const db = await dbp
