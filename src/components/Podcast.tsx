@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { AlignLeft, ChevronDown, Pause, Play, SkipBack, SkipForward, Square, WholeWord } from 'lucide-react'
+import { AlignLeft, ChevronDown, ChevronRight, Pause, Play, SkipBack, SkipForward, Square, WholeWord } from 'lucide-react'
 
 import { BookAvatar } from '@/components/BookAvatar'
+import { GoalRing } from '@/components/GoalRing'
 import { SleepTimer, type Sleep } from '@/components/SleepTimer'
 import { useDragDown } from '@/hooks/useDragDown'
 import { RATES, useSpokenWord } from '@/hooks/useSpeech'
@@ -275,6 +276,9 @@ interface Props {
   onSkip: (by: number) => void
   onRate: (r: number) => void
   onMinimize: () => void
+  onOpenBook: () => void
+  /** The book's own page is underneath. */
+  inBook: boolean
   onStop: () => void
 }
 
@@ -377,7 +381,7 @@ export function Podcast(props: Props) {
   }, [open])
 
   if (!mounted) return null
-  const { playing, posts, rate, chapter, sleep, onSleep, onToggle, onSkip, onRate, onMinimize, onStop } = props
+  const { playing, posts, rate, chapter, sleep, onSleep, onToggle, onSkip, onRate, onMinimize, onOpenBook, inBook, onStop } = props
   const at = last.post
   const pct = posts[at]?.pct ?? 0
   const nextRate = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]
@@ -437,13 +441,19 @@ export function Podcast(props: Props) {
 
         <div className="shrink-0">
           <div className="mb-4 flex items-center gap-3">
-            <BookAvatar title={meta.title} avatar={meta.avatar} className="size-12 rounded-lg" />
-            <div className="min-w-0">
-              <div className="truncate text-[17px] font-bold">{meta.title}</div>
-              <div className="truncate text-[14px]" style={{ color: color.dim }}>
-                {meta.author}
-              </div>
-            </div>
+            <button onClick={onOpenBook} aria-label={`Go to ${meta.title}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left">
+              <BookAvatar title={meta.title} avatar={meta.avatar} className="size-12 rounded-lg" />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1 text-[17px] font-bold">
+                  <span className="truncate">{meta.title}</span>
+                  {!inBook && <ChevronRight aria-hidden className="size-4 shrink-0" />}
+                </span>
+                <span className="block truncate text-[14px]" style={{ color: color.dim }}>
+                  {meta.author}
+                </span>
+              </span>
+            </button>
+            <GoalRing white />
           </div>
 
           <div
@@ -484,7 +494,7 @@ export function Podcast(props: Props) {
             <button onClick={() => onSkip(1)} aria-label="Next sentence" className={cn(ghost, 'size-14')}>
               <SkipForward className="size-7 fill-current" />
             </button>
-            <button onClick={onStop} aria-label="Stop and return to the feed" title="Stop" className={cn(ghost, 'size-11')}>
+            <button onClick={onStop} aria-label={inBook ? 'Stop and return to the feed' : 'Stop reading aloud'} title="Stop" className={cn(ghost, 'size-11')}>
               <Square className="size-5 fill-current" />
             </button>
           </div>

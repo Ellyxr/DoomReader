@@ -4,15 +4,12 @@ import {
   ArrowLeft,
   ArrowDownUp,
   ArrowUp,
-  ChevronUp,
   Copy,
   GripVertical,
   Headphones,
   Highlighter,
   MessageSquarePlus,
-  Pause,
   Pencil,
-  Play,
   Search,
   Share,
   Square,
@@ -23,11 +20,11 @@ import { toast } from 'sonner'
 
 import { BookAvatar } from '@/components/BookAvatar'
 import { PinIcon } from '@/components/icons'
+import { GoalRing } from '@/components/GoalRing'
 import { HighlightPicker } from '@/components/HighlightPicker'
-import { useMediaControls } from '@/hooks/useMediaControls'
 import { useImporter } from '@/components/Importer'
 import { NoteComposer, type Draft } from '@/components/NoteComposer'
-import { Podcast } from '@/components/Podcast'
+import { usePlayer, type Page } from '@/components/Player'
 import { QuoteCardSheet, type CardRequest } from '@/components/QuoteCardSheet'
 import {
   ago,
@@ -40,7 +37,6 @@ import {
   type PostAction,
 } from '@/components/PostCard'
 import { SettingsPopover } from '@/components/SettingsPopover'
-import type { Sleep } from '@/components/SleepTimer'
 import { SwipePanes } from '@/components/SwipePanes'
 import { SyncDialog } from '@/components/SyncDialog'
 import { TabLine } from '@/components/TabLine'
@@ -50,8 +46,7 @@ import { setPref, usePrefs } from '@/hooks/prefs'
 import { useAutoScroll, type AutoScroll } from '@/hooks/useAutoScroll'
 import { useReorder } from '@/hooks/useReorder'
 import { useSentenceSelect } from '@/hooks/useSentenceSelect'
-import { RATES, speechSupported, useSpeech } from '@/hooks/useSpeech'
-import { celebrate } from '@/lib/confetti'
+import { speechSupported } from '@/hooks/useSpeech'
 import { getBook, getState, markOpened, saveState } from '@/lib/db'
 import { downloadDictionary } from '@/lib/dictionary'
 import { holdBook } from '@/lib/drive/lock'
@@ -75,10 +70,10 @@ import { pacePause, paceStep } from '@/lib/pace'
 import type { Highlight } from '@/lib/highlightColors'
 import { bookShown } from '@/lib/morph'
 import { inBookOrder, insertByBook, moved, sortByBook } from '@/lib/notes'
-import { notePostRead } from '@/lib/streak'
 import { takePendingSync, type SyncPayload } from '@/lib/sync'
 import type { BookMeta, Chapter, Note } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { beginVisit, readTo } from '@/lib/visit'
 import { publishReading } from '@/lib/widgets'
 
 type Tab = 'feed' | 'chapters' | 'saved' | 'notes' | 'search'
@@ -173,6 +168,12 @@ function Feed({
   const segs = useMemo(() => buildSegments(chapters), [chapters])
   const { posts, total } = useMemo(() => buildPosts(segs, prefs.len), [segs, prefs.len])
 
+  // reading aloud goes on outside this page (components/Player); null here while it reads another book, or nothing
+  const player = usePlayer()
+  const mine = player.id === meta.id && player.len === prefs.len
+  const speech = { post: mine ? player.post : null, playing: mine && player.playing }
+  const podcast = mine && player.podcast
+
   const [tab, setTab] = useState<Tab>('feed')
   const [likes, setLikes] = useState(() => new Set(saved.likes))
   const [marks, setMarks] = useState(() => new Set(saved.marks))
@@ -186,7 +187,8 @@ function Feed({
   const [flash, setFlash] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
-  const [cur, setCur] = useState(() => postIndexOfSeg(posts, saved.seg))
+  // opened again while being read aloud: where the voice is by now
+  const [cur, setCur] = useState(() => (speech.playing && speech.post !== null ? speech.post : postIndexOfSeg(posts, saved.seg)))
   const [atEnd, setAtEnd] = useState(false)
   const [rendered, setRendered] = useState(() => cur + 12)
   /** At the very end of the book. */
@@ -334,20 +336,14 @@ function Feed({
     return () => io.disconnect()
   }, [])
 
-  // the furthest passage reached this visit, by segment so a new post length doesn't recount; each step past it counts
-  // toward today's streak
-  const furthest = useRef(saved.seg)
+  // toward today's goal; coming back to a book being read aloud goes on with the same visit
+  const resumed = useRef(player.id === meta.id)
+  useLayoutEffect(() => {
+    if (!resumed.current) beginVisit(live.current.meta.id, saved.seg)
+  }, [saved.seg])
   const countRead = useCallback((i: number) => {
-    const s = live.current.posts[i]?.s ?? -1
-    if (s <= furthest.current) return
-    furthest.current = s
-    const made = notePostRead()
-    if (made) celebrate()
-    // not over the listening screen, where it would cover the controls
-    if (made && !document.querySelector('[data-podcast]'))
-      toast(made.count > 1 ? `${made.count}-day streak` : 'Streak started', {
-        description: `You read ${made.goal} ${made.goal === 1 ? 'post' : 'posts'} today.`,
-      })
+    const { posts, meta } = live.current
+    if (posts[i]) readTo(meta.id, posts[i].s)
   }, [])
 
   /** Whether time spent on a post is time spent reading it. */
@@ -581,32 +577,24 @@ function Feed({
   }, [sel, draft, clearSel])
 
   /* ---------- read aloud ---------- */
-  const [podcast, setPodcast] = useState(false)
-  const [sleep, setSleep] = useState<Sleep>(null)
-  const speech = useSpeech(
-    posts,
-    i => {
-      if (podcast || live.current.tab !== 'feed' || document.hidden) follow(i)
-      else scrollToPost(i, true)
-    },
-    () => toast('Read aloud stopped', { description: 'This browser could not play its voice.' }),
-    // a sleep timer lets the sentence finish, then pauses at the next one
-    (from, to) => {
-      const { posts } = live.current
-      const stop = sleep === 'chapter' ? posts[from]?.ch !== posts[to]?.ch : !!sleep && Date.now() >= sleep.until
-      if (stop) setSleep(null)
-      return stop
-    },
-  )
-  // the timer ends with the listening
-  if (sleep && speech.post === null && !speech.playing) setSleep(null)
-  const chapterTitle = chapters[posts[speech.post ?? cur]?.ch ?? 0]?.title ?? ''
-  const toggleSpeech = () => {
-    if (speech.playing) return speech.pause()
-    // one that ran out while paused must not stop this
-    if (sleep && sleep !== 'chapter' && Date.now() >= sleep.until) setSleep(null)
-    speech.play(speech.post ?? cur)
-  }
+  const { attach, quit } = player
+  const page = useRef<Page>({ onPost: () => {}, onStop: () => {} })
+  useLayoutEffect(() => {
+    page.current = {
+      onPost: i => {
+        if (podcast || live.current.tab !== 'feed' || document.hidden) follow(i)
+        else scrollToPost(i, true)
+      },
+      // podcast mode slides back down to the feed at the post that was being read
+      onStop: at => (tab === 'feed' ? scrollToPost(at, false) : jumpTo(at)),
+    }
+  })
+  useLayoutEffect(() => attach(meta.id, page), [attach, meta.id])
+  // a new post length regroups the posts, so the voice's place no longer means anything
+  const regrouped = player.id === meta.id && !mine
+  useEffect(() => {
+    if (regrouped) quit()
+  }, [regrouped, quit])
 
   /* ---------- podcast mode: read-aloud full screen, minimized to the small player ---------- */
   // opening it can cut a scroll short, and pictures loading underneath can shift the feed: line the feed up with the
@@ -616,24 +604,10 @@ function Feed({
     if (speech.post !== null && (podcast || wasPodcast.current)) follow(speech.post)
     wasPodcast.current = podcast
   }, [podcast, speech.post, follow])
-  const expandPodcast = () => {
-    toast.dismiss() // toasts float above everything, controls included
-    setPodcast(true)
-  }
   const openPodcast = () => {
-    if (speech.post === null) speech.play(cur)
-    expandPodcast()
+    if (speech.post === null) player.start({ meta, chapters, posts, total, len: prefs.len }, cur)
+    player.expand()
   }
-  /** Stops, and slides back down to the feed at the post that was being read. */
-  const stopPodcast = () => {
-    const at = speech.post
-    speech.stop()
-    if (at === null) return
-    if (tab === 'feed') scrollToPost(at, false)
-    else jumpTo(at)
-  }
-  // reading ran off the end of the book, or stopped some other way
-  if (podcast && speech.post === null && !speech.playing) setPodcast(false)
 
   /* ---------- auto-scroll: lasts while the book is open; waits while reading aloud, selecting or writing ---------- */
   const [autoScroll, setAutoScroll] = useState<AutoScroll>('off')
@@ -659,22 +633,6 @@ function Feed({
     return () => document.removeEventListener('visibilitychange', pacePause)
   }, [reading])
 
-  const spokenAt = posts[speech.post ?? cur]
-  useMediaControls({
-    active: speech.post !== null,
-    playing: speech.playing,
-    title: chapterTitle || meta.title,
-    book: meta.title,
-    author: meta.author,
-    cover: meta.cover,
-    at: spokenAt?.before ?? 0,
-    total,
-    rate: speech.rate,
-    onToggle: toggleSpeech,
-    onSkip: speech.skip,
-    onStop: stopPodcast,
-  })
-
   /* ---------- continue on another device ---------- */
   const [syncing, setSyncing] = useState<SyncPayload | null>(null)
   const openSync = () => {
@@ -693,7 +651,6 @@ function Feed({
 
   /* ---------- render ---------- */
   const autoBar = autoScroll !== 'off' && tab === 'feed' && speech.post === null && !sel
-  const playerBar = speech.post !== null && !sel && !podcast
   const current = posts[cur] ?? posts[0]
   const chapterTop = chapterStart.get(current?.ch ?? 0) ?? 0
   /** Far enough into the chapter that its top is worth a shortcut: the Reading tab grows an arrow. */
@@ -731,27 +688,31 @@ function Feed({
               {pct}% · <span title="Left in this chapter">{minsLeft} min left</span> · {chapters[current?.ch ?? 0]?.title}
             </div>
           </div>
-          <button
-            aria-label="Search this book"
-            title="Search this book (/)"
-            onClick={() => switchTab(tab === 'search' ? 'feed' : 'search')}
-            className="grid size-[38px] shrink-0 place-items-center rounded-full hover:bg-accent aria-pressed:text-primary"
-            aria-pressed={tab === 'search'}
-          >
-            <Search className="size-5" />
-          </button>
-          {speechSupported && (
+          {/* close together, so the title keeps its room */}
+          <div className="-mr-1 flex shrink-0 items-center">
+            <GoalRing />
             <button
-              aria-label="Read aloud in podcast mode"
-              title="Read aloud"
-              onClick={openPodcast}
+              aria-label="Search this book"
+              title="Search this book (/)"
+              onClick={() => switchTab(tab === 'search' ? 'feed' : 'search')}
               className="grid size-[38px] shrink-0 place-items-center rounded-full hover:bg-accent aria-pressed:text-primary"
-              aria-pressed={speech.post !== null}
+              aria-pressed={tab === 'search'}
             >
-              <Headphones className="size-5" />
+              <Search className="size-5" />
             </button>
-          )}
-          <SettingsPopover reader autoScroll={autoScroll} onAutoScroll={setAutoScroll} onSync={openSync} />
+            {speechSupported && (
+              <button
+                aria-label="Read aloud in podcast mode"
+                title="Read aloud"
+                onClick={openPodcast}
+                className="grid size-[38px] shrink-0 place-items-center rounded-full hover:bg-accent aria-pressed:text-primary"
+                aria-pressed={speech.post !== null}
+              >
+                <Headphones className="size-5" />
+              </button>
+            )}
+            <SettingsPopover reader autoScroll={autoScroll} onAutoScroll={setAutoScroll} onSync={openSync} />
+          </div>
         </div>
         {tab === 'search' ? (
           <SearchBox query={query} onQuery={setQuery} onClose={() => switchTab('feed')} />
@@ -892,39 +853,9 @@ function Feed({
         <AutoScrollBar mode={autoScroll} onMode={setAutoScroll} />
       )}
 
-      {playerBar && (
-        <Player
-          playing={speech.playing}
-          rate={speech.rate}
-          label={chapterTitle}
-          onToggle={toggleSpeech}
-          onStop={speech.stop}
-          onRate={speech.setRate}
-          onExpand={expandPodcast}
-        />
-      )}
-
       <SyncDialog payload={syncing} onClose={() => setSyncing(null)} />
 
-      <Podcast
-        open={podcast}
-        playing={speech.playing}
-        post={speech.post}
-        chunk={speech.chunk}
-        posts={posts}
-        rate={speech.rate}
-        meta={meta}
-        chapter={chapterTitle}
-        sleep={sleep}
-        onSleep={setSleep}
-        onToggle={toggleSpeech}
-        onSkip={speech.skip}
-        onRate={speech.setRate}
-        onMinimize={() => setPodcast(false)}
-        onStop={stopPodcast}
-      />
-
-      <WordTip word={word} speak={speechSupported && speech.post === null} onClose={clearWord} onQuote={quoteWord} />
+      <WordTip word={word} speak={speechSupported && player.id === null} onClose={clearWord} onQuote={quoteWord} />
 
       <NoteComposer
         draft={draft}
@@ -1018,72 +949,6 @@ function SelectionBar({
   )
 }
 
-function Player({
-  playing,
-  rate,
-  label,
-  onToggle,
-  onStop,
-  onRate,
-  onExpand,
-}: {
-  playing: boolean
-  rate: number
-  label: string
-  onToggle: () => void
-  onStop: () => void
-  onRate: (r: number) => void
-  /** Opens podcast mode. */
-  onExpand: () => void
-}) {
-  const next = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]
-  return (
-    <div
-      role="region"
-      aria-label="Read aloud"
-      className="fixed z-25 flex h-14 items-center gap-1 rounded-full border bg-background pr-2 pl-1.5 shadow-pop"
-      style={{
-        bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
-        left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
-        maxWidth: 'calc(min(100vw, var(--page)) - 32px)',
-      }}
-    >
-      <button
-        onClick={onToggle}
-        aria-label={playing ? 'Pause' : 'Resume'}
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-white hover:bg-primary/90"
-      >
-        {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
-      </button>
-      <button
-        onClick={onExpand}
-        aria-label="Open podcast mode"
-        className="flex min-w-0 flex-1 items-center gap-1 self-stretch rounded-full px-2 text-left text-[13px] hover:bg-accent"
-      >
-        <span className="min-w-0 flex-1 truncate">
-          <b className="block font-bold">{playing ? 'Reading aloud' : 'Paused'}</b>
-          <span className="text-muted-foreground">{label}</span>
-        </span>
-        <ChevronUp className="size-5 shrink-0 text-muted-foreground" />
-      </button>
-      <button
-        onClick={() => onRate(next)}
-        aria-label={`Speed ${rate}×, change to ${next}×`}
-        className="h-9 shrink-0 rounded-full px-2 text-[13px] font-bold tabular-nums hover:bg-accent"
-      >
-        {rate}×
-      </button>
-      <button
-        onClick={onStop}
-        aria-label="Stop reading aloud"
-        className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-accent"
-      >
-        <Square className="size-4 fill-current" />
-      </button>
-    </div>
-  )
-}
-
 const SPEEDS: Exclude<AutoScroll, 'off'>[] = ['1', '3', '6', 'flow']
 
 /** Shown while auto-scroll is on, in the read-aloud player's place: change its speed or stop it. */
@@ -1096,7 +961,7 @@ function AutoScrollBar({ mode, onMode }: { mode: Exclude<AutoScroll, 'off'>; onM
       aria-label="Auto-scroll"
       className="fixed z-25 flex h-14 items-center gap-1 rounded-full border bg-background pr-2 pl-4 shadow-pop"
       style={{
-        bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
+        bottom: 'calc(20px + var(--player, 0px) + env(safe-area-inset-bottom, 0px))',
         left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
         maxWidth: 'calc(min(100vw, var(--page)) - 32px)',
       }}

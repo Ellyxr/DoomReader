@@ -415,6 +415,17 @@ button,
   background: conic-gradient(var(--primary) calc(var(--part) * 360deg), var(--secondary) 0);
 }
 
+.goal-ring {
+  transition:
+    stroke-dashoffset 600ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms;
+}
+
+/* a passage being selected needs the small player's place (SelectionBar in pages/Reader) */
+body:has([data-selbar]) [data-player] {
+  visibility: hidden;
+}
+
 /* the bars in the reading stats rise from their base */
 @keyframes bar-grow {
   from {
@@ -426,7 +437,8 @@ button,
   animation: bar-grow 480ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pill-slide {
+  .pill-slide,
+  .goal-ring {
     transition: none;
   }
   .bar-grow {
@@ -494,5 +506,342 @@ button,
 @media (prefers-reduced-motion: reduce) {
   .preview-text {
     transition: none;
+  }
+}
+
+/*
+ * Celebrating the day's goal (lib/parties). They play only where movement is welcome, so there is nothing to undo for
+ * reduced motion here. Parts turn about their own middle, or the edge named.
+ */
+.party {
+  position: fixed;
+  inset: 0;
+  /* above the toasts, and never in the way of a tap */
+  z-index: 2000000000;
+  pointer-events: none;
+}
+.party-stage {
+  --glow: var(--background);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* the text behind steps back, so the scene can be seen */
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 94%, transparent) 55%, transparent);
+  animation: party-show 3600ms linear both;
+}
+/* podcast mode is dark in every theme */
+body:has([data-podcast]) .party-stage {
+  --glow: #14181c;
+}
+.party-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 0.3em;
+  padding: 0 16px;
+  font: 900 clamp(30px, 9.5vw, 54px) / 1.1 var(--font-ui);
+  letter-spacing: -0.01em;
+}
+.party-words span {
+  white-space: nowrap;
+}
+.party-words i {
+  display: inline-block;
+  font-style: normal;
+  -webkit-text-stroke: 0.16em var(--glow);
+  paint-order: stroke fill;
+  animation:
+    party-letter 520ms cubic-bezier(0.2, 1.6, 0.4, 1) both,
+    party-sway 900ms ease-in-out 900ms infinite alternate;
+}
+.party-scene {
+  width: min(88vw, 440px);
+}
+.party-scene svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  font-family: var(--font-ui);
+}
+.party-scene [class*='party-'] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.party[data-party='jeepney'] .party-scene {
+  animation: party-drive 3600ms both;
+}
+.party:not([data-party='jeepney']) .party-scene {
+  animation: party-arrive 620ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.party-scene .party-leap {
+  transform-origin: bottom;
+  animation: party-leap 780ms infinite;
+}
+.party-scene .party-wave-l {
+  transform-origin: bottom right;
+  animation: party-wave 260ms ease-in-out infinite alternate;
+}
+.party-scene .party-wave-r {
+  transform-origin: bottom left;
+  animation: party-wave 260ms ease-in-out infinite alternate-reverse;
+}
+.party-scene .party-hop {
+  transform-origin: bottom;
+  animation: party-hop 640ms infinite;
+}
+.party-scene .party-tear {
+  animation: party-tear 800ms ease-in infinite;
+}
+.party-scene .party-twinkle {
+  animation: party-twinkle 900ms ease-in-out infinite;
+}
+.party-scene .party-wheel {
+  animation: party-spin 500ms linear infinite reverse;
+}
+.party-scene .party-rattle {
+  animation: party-rattle 180ms ease-in-out infinite alternate;
+}
+.party-scene .party-nod {
+  animation: party-nod 360ms ease-in-out infinite alternate;
+}
+.party-scene .party-flap {
+  transform-origin: left;
+  animation: party-flap 220ms ease-in-out infinite alternate;
+}
+.party-scene .party-puff {
+  animation: party-puff 800ms ease-out infinite;
+}
+.party-scene .party-hit {
+  animation: party-hit 420ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.party-scene .party-blink {
+  animation:
+    party-pop 1ms linear 1700ms both,
+    party-blink 360ms steps(2, jump-none) 1700ms infinite alternate;
+}
+.party-scene .party-sing {
+  transform-origin: bottom;
+  animation: party-sing 420ms ease-in-out infinite alternate;
+}
+.party-scene .party-note,
+.party-scene .party-steam {
+  animation: party-rise 1500ms ease-out infinite both;
+}
+.party-scene .party-bob,
+.party-scene .party-float {
+  animation: party-bob 1100ms ease-in-out infinite alternate;
+}
+.party-scene .party-fruit {
+  transform-origin: bottom;
+  animation: party-sing 1100ms ease-in-out infinite alternate;
+}
+.party-scene .party-bloom {
+  animation: party-pop 560ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.party-scene .party-star {
+  animation: party-pop 620ms cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+/* the rings turn about the star, which is where their group starts */
+.party-scene .party-turn,
+.party-scene .party-turn-back {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: party-spin 7s linear infinite;
+}
+.party-scene .party-turn-back {
+  animation-direction: reverse;
+}
+.party-scene .party-d1 {
+  animation-delay: 120ms;
+}
+.party-scene .party-d2 {
+  animation-delay: 240ms;
+}
+.party-scene .party-d3 {
+  animation-delay: 360ms;
+}
+.party-scene .party-d4 {
+  animation-delay: 480ms;
+}
+.party-scene .party-d5 {
+  animation-delay: 600ms;
+}
+@keyframes party-show {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  7%,
+  88% {
+    opacity: 1;
+  }
+}
+@keyframes party-letter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.9em) rotate(-14deg) scale(0.5);
+  }
+}
+@keyframes party-sway {
+  to {
+    translate: 0 -0.08em;
+    rotate: 3deg;
+  }
+}
+@keyframes party-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(70px) scale(0.6);
+  }
+}
+@keyframes party-drive {
+  0% {
+    transform: translateX(110vw);
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.2, 1);
+  }
+  32% {
+    transform: none;
+  }
+  70% {
+    transform: translateX(-14px);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.4);
+  }
+  98%,
+  100% {
+    transform: translateX(-110vw);
+  }
+}
+@keyframes party-leap {
+  0%,
+  100% {
+    transform: scale(1.1, 0.86);
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+  45% {
+    transform: translateY(-46px) scale(0.95, 1.06);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  88% {
+    transform: none;
+  }
+}
+@keyframes party-hop {
+  0%,
+  100% {
+    transform: scale(1.07, 0.9);
+    animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1);
+  }
+  45% {
+    transform: translateY(-26px) scale(0.97, 1.04);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4);
+  }
+  88% {
+    transform: none;
+  }
+}
+@keyframes party-wave {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+@keyframes party-tear {
+  from {
+    transform: scale(0.4);
+  }
+  to {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+@keyframes party-twinkle {
+  0%,
+  100% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  50% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes party-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes party-rattle {
+  to {
+    transform: translateY(-3px) rotate(0.5deg);
+  }
+}
+@keyframes party-nod {
+  to {
+    transform: translateY(-4px) rotate(6deg);
+  }
+}
+@keyframes party-flap {
+  from {
+    transform: skewY(-10deg);
+  }
+  to {
+    transform: skewY(12deg) scaleX(0.9);
+  }
+}
+@keyframes party-puff {
+  from {
+    transform: scale(0.5);
+  }
+  to {
+    transform: translate(46px, -20px) scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes party-hit {
+  40% {
+    transform: scale(1.35) rotate(-4deg);
+  }
+}
+@keyframes party-blink {
+  from {
+    fill: #7dffb0;
+  }
+  to {
+    fill: #ffe34d;
+  }
+}
+@keyframes party-sing {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes party-rise {
+  0% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-40px);
+    opacity: 0;
+  }
+}
+@keyframes party-bob {
+  to {
+    transform: translateY(6px);
+  }
+}
+@keyframes party-pop {
+  from {
+    transform: scale(0);
   }
 }
