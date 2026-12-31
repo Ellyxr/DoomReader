@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import { ACCENTS, type Accent } from '@/lib/accents'
 import type { PostLength } from '@/lib/feed'
+import { still } from '@/lib/motion'
 import { isHighlight, type Highlight } from '@/lib/highlightColors'
 import { SORTS, type Sort } from '@/lib/shelves'
 
@@ -115,14 +116,27 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   if (key !== 'view') changeListeners.forEach(l => l())
 }
 
+/** Settings that recolour the page. */
+const COLOURS: (keyof Prefs)[] = ['theme', 'accent', 'paper']
+
+/** Puts new colours on the page: the old ones fade into them, where the browser can. */
+function recolour() {
+  if (!document.startViewTransition || still() || document.hidden) return apply()
+  const t = document.startViewTransition(apply)
+  // cut short by the next one: that one shows the latest colours
+  t.ready.catch(() => {})
+}
+
 function save(next: Prefs) {
+  const fade = COLOURS.some(k => next[k] !== prefs[k])
   prefs = next
   try {
     localStorage.setItem(KEY, JSON.stringify(prefs))
   } catch {
     /* private mode: prefs last for this session */
   }
-  apply()
+  if (fade) recolour()
+  else apply()
   listeners.forEach(l => l())
 }
 

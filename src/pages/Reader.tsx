@@ -41,7 +41,9 @@ import {
 } from '@/components/PostCard'
 import { SettingsPopover } from '@/components/SettingsPopover'
 import type { Sleep } from '@/components/SleepTimer'
+import { SwipePanes } from '@/components/SwipePanes'
 import { SyncDialog } from '@/components/SyncDialog'
+import { TabLine } from '@/components/TabLine'
 import { Button } from '@/components/ui/button'
 import { WordTip } from '@/components/WordTip'
 import { setPref, usePrefs } from '@/hooks/prefs'
@@ -49,6 +51,7 @@ import { useAutoScroll, type AutoScroll } from '@/hooks/useAutoScroll'
 import { useReorder } from '@/hooks/useReorder'
 import { useSentenceSelect } from '@/hooks/useSentenceSelect'
 import { RATES, speechSupported, useSpeech } from '@/hooks/useSpeech'
+import { celebrate } from '@/lib/confetti'
 import { getBook, getState, markOpened, saveState } from '@/lib/db'
 import { downloadDictionary } from '@/lib/dictionary'
 import { holdBook } from '@/lib/drive/lock'
@@ -85,6 +88,7 @@ const TABS: [Tab, string][] = [
   ['saved', 'Saved'],
   ['notes', 'Notes'],
 ]
+const PANES = TABS.map(([t]) => t)
 type Saved = { seg: number; likes: number[]; marks: number[]; notes?: Note[]; notesCustom?: boolean }
 
 const vibrateOnce = () => {
@@ -338,6 +342,7 @@ function Feed({
     if (s <= furthest.current) return
     furthest.current = s
     const made = notePostRead()
+    if (made) celebrate()
     // not over the listening screen, where it would cover the controls
     if (made && !document.querySelector('[data-podcast]'))
       toast(made.count > 1 ? `${made.count}-day streak` : 'Streak started', {
@@ -751,7 +756,7 @@ function Feed({
         {tab === 'search' ? (
           <SearchBox query={query} onQuery={setQuery} onClose={() => switchTab('feed')} />
         ) : (
-          <div className="flex" role="tablist">
+          <div className="relative flex" role="tablist">
             {TABS.map(([t, label]) => (
               <button
                 key={t}
@@ -762,7 +767,7 @@ function Feed({
                 title={t === 'feed' && canGoUp ? 'Back to the top of the chapter' : undefined}
                 className="grid h-[53px] flex-1 place-items-center font-medium text-muted-foreground hover:bg-accent aria-selected:font-bold aria-selected:text-foreground"
               >
-                <span className="relative inline-flex items-center py-[15px]">
+                <span data-tab-label className="inline-flex items-center py-[15px]">
                   {t === 'feed' && canGoUp && (
                     <ArrowUp className="mr-1 size-4 text-primary duration-200 animate-in fade-in zoom-in-50" />
                   )}
@@ -770,10 +775,10 @@ function Feed({
                   {t === 'notes' && notes.length > 0 && (
                     <span className="ml-1 text-[13px] text-muted-foreground tabular-nums">{notes.length}</span>
                   )}
-                  {tab === t && <span className="absolute inset-x-0 bottom-0 h-1 rounded-full bg-primary" />}
                 </span>
               </button>
             ))}
+            <TabLine at={PANES.indexOf(tab)} />
           </div>
         )}
         <div className="h-0.5 bg-border">
@@ -794,54 +799,62 @@ function Feed({
       </header>
 
       <main>
-        <section hidden={tab !== 'feed'} className="pb-24">
-          {isSample && <WelcomePost onOpen={pick} />}
-          <div ref={feedRef} data-feed>
-            {posts.slice(0, rendered).map(p => (
-              <PostCard
-                key={`${prefs.len}-${p.i}`}
-                post={p}
+        <SwipePanes
+          panes={PANES}
+          value={tab === 'search' ? null : tab}
+          onChange={switchTab}
+          enabled={tab !== 'search' && !sel && !word}
+          keep="feed"
+          scrollOf={t => (t === 'feed' ? feedY.current : 0)}
+          render={t =>
+            t === 'feed' ? (
+              <section className="pb-24">
+                {isSample && <WelcomePost onOpen={pick} />}
+                <div ref={feedRef} data-feed>
+                  {posts.slice(0, rendered).map(p => (
+                    <PostCard
+                      key={`${prefs.len}-${p.i}`}
+                      post={p}
+                      author={author}
+                      liked={isOn(likes, p)}
+                      marked={isOn(marks, p)}
+                      notes={notesByPost.get(p.i)}
+                      simple={prefs.style === 'simple'}
+                      speaking={speech.post === p.i}
+                      flash={flash === p.i}
+                      selA={marked?.post === p.i ? marked.a : undefined}
+                      selB={marked?.post === p.i ? marked.b : undefined}
+                      onAction={onAction}
+                      onNote={editNote}
+                    />
+                  ))}
+                </div>
+                <div ref={sentinelRef} className="h-px" />
+                {rendered >= posts.length && (
+                  <div className="px-4 pt-10 pb-30 text-center text-muted-foreground">
+                    <strong className="mb-1 block text-xl text-foreground">You're all caught up</strong>
+                    That was the last post in the book.
+                  </div>
+                )}
+              </section>
+            ) : t === 'chapters' ? (
+              <ChapterList chapters={chapters} posts={posts} current={current?.ch ?? 0} left={bottom ? 0 : posts.slice(cur).reduce((n, p) => n + p.len, 0)} onOpen={i => jumpTo(i)} />
+            ) : t === 'saved' ? (
+              <SavedList posts={posts} author={author} likes={likes} marks={marks} onAction={onAction} />
+            ) : (
+              <NotesList
+                notes={notes}
+                custom={notesCustom}
+                posts={posts}
                 author={author}
-                liked={isOn(likes, p)}
-                marked={isOn(marks, p)}
-                notes={notesByPost.get(p.i)}
-                simple={prefs.style === 'simple'}
-                speaking={speech.post === p.i}
-                flash={flash === p.i}
-                selA={marked?.post === p.i ? marked.a : undefined}
-                selB={marked?.post === p.i ? marked.b : undefined}
-                onAction={onAction}
-                onNote={editNote}
+                onOpen={n => jumpTo(postIndexOfSeg(posts, n.seg), true)}
+                onEdit={editNote}
+                onMove={moveNote}
+                onSort={sortNotes}
               />
-            ))}
-          </div>
-          <div ref={sentinelRef} className="h-px" />
-          {rendered >= posts.length && (
-            <div className="px-4 pt-10 pb-30 text-center text-muted-foreground">
-              <strong className="mb-1 block text-xl text-foreground">You're all caught up</strong>
-              That was the last post in the book.
-            </div>
-          )}
-        </section>
-
-        {tab === 'chapters' && (
-          <ChapterList chapters={chapters} posts={posts} current={current?.ch ?? 0} left={bottom ? 0 : posts.slice(cur).reduce((n, p) => n + p.len, 0)} onOpen={i => jumpTo(i)} />
-        )}
-
-        {tab === 'saved' && <SavedList posts={posts} author={author} likes={likes} marks={marks} onAction={onAction} />}
-
-        {tab === 'notes' && (
-          <NotesList
-            notes={notes}
-            custom={notesCustom}
-            posts={posts}
-            author={author}
-            onOpen={n => jumpTo(postIndexOfSeg(posts, n.seg), true)}
-            onEdit={editNote}
-            onMove={moveNote}
-            onSort={sortNotes}
-          />
-        )}
+            )
+          }
+        />
 
         {tab === 'search' && (
           <SearchResults

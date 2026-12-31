@@ -89,6 +89,7 @@ function Pills<V extends string>({
   value: V
   onChange: (v: V) => void
 }) {
+  const at = options.findIndex(([v]) => v === value)
   return (
     <div>
       <h4 className="mb-1 text-[13px] leading-4 font-bold text-muted-foreground">{title}</h4>
@@ -96,15 +97,26 @@ function Pills<V extends string>({
         type="single"
         value={value}
         onValueChange={v => v && onChange(v as V)}
-        className="w-full gap-1"
+        className="relative w-full gap-1"
         aria-label={title}
       >
+        {/* behind the chosen one; all are the same width, 4px apart */}
+        {at >= 0 && (
+          <i
+            aria-hidden
+            className="pill-slide absolute inset-y-0 left-0 rounded-full bg-pill"
+            style={{
+              width: `calc((100% - ${(options.length - 1) * 4}px) / ${options.length})`,
+              transform: `translateX(calc(${at} * (100% + 4px)))`,
+            }}
+          />
+        )}
         {options.map(([value, label, disabled]) => (
           <ToggleGroupItem
             key={value}
             value={value}
             disabled={disabled}
-            className="h-auto rounded-full border px-1 py-1 text-sm font-normal hover:bg-accent hover:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-pill data-[state=on]:font-bold data-[state=on]:text-pill-foreground"
+            className="relative h-auto rounded-full border px-1 py-1 text-sm font-normal hover:bg-accent hover:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-transparent data-[state=on]:font-bold data-[state=on]:text-pill-foreground"
           >
             {label}
           </ToggleGroupItem>
