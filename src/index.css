@@ -510,8 +510,8 @@ body:has([data-selbar]) [data-player] {
 }
 
 /*
- * Celebrating the day's goal (lib/parties). They play only where movement is welcome, so there is nothing to undo for
- * reduced motion here. Parts turn about their own middle, or the edge named.
+ * Celebrating the day's goal (lib/parties). Parts turn about their own middle, or the edge named. With reduced motion
+ * the scene is stopped 1.6 seconds in, once everything has arrived (.party-calm), and only fades in and out.
  */
 .party {
   position: fixed;
@@ -558,6 +558,10 @@ body:has([data-podcast]) .party-stage {
 }
 .party-scene {
   width: min(88vw, 440px);
+}
+/* room for the crown under two lines of words */
+.party[data-party='baller'] .party-scene {
+  margin-top: 22px;
 }
 .party-scene svg {
   display: block;
@@ -643,6 +647,87 @@ body:has([data-podcast]) .party-stage {
 .party-scene .party-star {
   animation: party-pop 620ms cubic-bezier(0.2, 1.8, 0.4, 1) both;
 }
+.party[data-party='racecar'] .party-scene {
+  animation: party-zoom 800ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.party-scene .party-swagger {
+  transform-origin: bottom;
+  animation: party-swagger 700ms ease-in-out 700ms infinite alternate;
+}
+.party-scene .party-lid {
+  animation: party-lid 900ms steps(1) both;
+}
+.party-scene .party-flash {
+  animation: party-flash 900ms ease-out both;
+}
+.party-scene .party-rays {
+  animation: party-rays 900ms ease-out both;
+}
+/* the wink, and all that goes with it, once the car has stopped */
+.party-scene .party-late {
+  animation-delay: 1200ms;
+}
+.party-scene .party-chalk {
+  animation: party-chalk 1500ms ease-out infinite;
+}
+.party-scene .party-ball {
+  animation: party-spin 700ms linear infinite;
+}
+.party-scene .party-smack {
+  transform-origin: bottom left;
+  animation: party-smack 300ms ease-in-out infinite alternate;
+}
+.party-scene .party-say {
+  animation:
+    party-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both,
+    party-sway 900ms ease-in-out infinite alternate;
+}
+.party-scene .party-s1 {
+  animation-delay: 500ms, 900ms;
+}
+.party-scene .party-s2 {
+  animation-delay: 800ms, 1200ms;
+}
+.party-scene .party-s3 {
+  animation-delay: 1100ms, 1500ms;
+}
+.party-scene .party-s4 {
+  animation-delay: 1400ms, 1800ms;
+}
+.party-scene .party-groove {
+  transform-origin: bottom;
+  animation: party-groove 420ms ease-in-out infinite alternate;
+}
+.party-scene .party-bar {
+  transform-origin: bottom;
+  animation: party-bar 340ms ease-in-out infinite alternate;
+}
+.party-scene .party-open {
+  transform-origin: top;
+  animation: party-open 420ms cubic-bezier(0.2, 1.4, 0.4, 1) 650ms both;
+}
+.party-scene .party-loot {
+  animation: party-loot 700ms cubic-bezier(0.2, 1.4, 0.4, 1) 850ms both;
+}
+.party-scene .party-coin {
+  animation: party-coin 900ms ease-out infinite both;
+}
+.party-scene .party-c1 {
+  animation-delay: 900ms;
+}
+.party-scene .party-c2 {
+  animation-delay: 1050ms;
+}
+.party-scene .party-c3 {
+  animation-delay: 1200ms;
+}
+.party-scene .party-c4 {
+  animation-delay: 1350ms;
+}
+.party-scene .party-xp {
+  transform-origin: left;
+  animation: party-xp 1300ms steps(10) 500ms both;
+}
 /* the rings turn about the star, which is where their group starts */
 .party-scene .party-turn,
 .party-scene .party-turn-back {
@@ -667,6 +752,10 @@ body:has([data-podcast]) .party-stage {
 }
 .party-scene .party-d5 {
   animation-delay: 600ms;
+}
+.party-calm :is(.party-words i, .party-scene, .party-scene *) {
+  animation-play-state: paused !important;
+  animation-delay: -1600ms !important;
 }
 @keyframes party-show {
   0%,
@@ -838,6 +927,117 @@ body:has([data-podcast]) .party-stage {
 @keyframes party-bob {
   to {
     transform: translateY(6px);
+  }
+}
+@keyframes party-zoom {
+  from {
+    opacity: 0;
+    transform: translateY(-60px) scale(0.05) rotate(-8deg);
+  }
+}
+@keyframes party-swagger {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(3deg) translateY(-3px);
+  }
+}
+@keyframes party-lid {
+  from {
+    opacity: 0;
+  }
+  1%,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes party-flash {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
+  30% {
+    transform: scale(1.25) rotate(10deg);
+  }
+  to {
+    transform: scale(0.75) rotate(20deg);
+  }
+}
+@keyframes party-rays {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.08);
+    opacity: 0;
+  }
+}
+@keyframes party-chalk {
+  from {
+    transform: translate(10px, 40px) scale(0.2);
+    opacity: 1;
+  }
+  to {
+    transform: translate(-6px, -26px) scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes party-smack {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+@keyframes party-groove {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(9deg) translateY(4px);
+  }
+}
+@keyframes party-bar {
+  from {
+    transform: scaleY(0.2);
+  }
+}
+@keyframes party-open {
+  to {
+    transform: translateY(-22px) scaleY(0.7);
+  }
+}
+@keyframes party-loot {
+  from {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(-34px);
+  }
+}
+@keyframes party-coin {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(-80px);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-50px);
+    opacity: 0;
+  }
+}
+@keyframes party-xp {
+  from {
+    transform: scaleX(0);
   }
 }
 @keyframes party-pop {

@@ -20,6 +20,6 @@ export function readTo(book: string, seg: number) {
   // not over the listening screen, where it would cover the controls
   if (!document.querySelector('[data-podcast]'))
     toast(made.count > 1 ? `${made.count}-day streak` : 'Streak started', {
-      description: `You read ${made.goal} ${made.goal === 1 ? 'post' : 'posts'} today.`,
+      description: `You read ${made.today} ${made.today === 1 ? 'post' : 'posts'} today.`,
     })
 }
