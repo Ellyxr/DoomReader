@@ -99,7 +99,7 @@ export function Shortcuts({ onEdit }: { onEdit: (s: Shortcut) => void }) {
       className="fixed z-25 flex gap-2"
       style={{
         bottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
-        left: 'calc(max(16px, (100vw - 600px) / 2 + 16px) + env(safe-area-inset-left, 0px))',
+        left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
       }}
     >
       {shortcuts.map(s => (

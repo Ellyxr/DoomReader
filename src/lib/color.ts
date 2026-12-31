@@ -112,13 +112,15 @@ const cache = new Map<string, Promise<BookColor>>()
 
 /** The podcast colours for a book, from its avatar (a cover crop) or, without one, from its title. */
 export function bookColor(book: { id: string; title: string; avatar: string | null }) {
-  let p = cache.get(book.id)
+  // a cover or title of the reader's own changes the colour
+  const key = `${book.id} ${book.title} ${book.avatar?.length ?? 0}`
+  let p = cache.get(key)
   if (!p) {
     const fallback = () => deepen(toRgb([hash(book.title) % 360, 0.42, 0.3]))
     p = book.avatar
       ? dominant(book.avatar).then(rgb => (rgb ? deepen(rgb) : fallback()), fallback)
       : Promise.resolve(fallback())
-    cache.set(book.id, p)
+    cache.set(key, p)
   }
   return p
 }

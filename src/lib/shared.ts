@@ -2,7 +2,7 @@
 const SHARED = 'doomreader-shared'
 
 const PROBLEM: Record<string, string> = {
-  none: 'There was no EPUB or PDF in what was shared.',
+  none: 'There was no book in what was shared.',
   failed: 'Could not read the shared file. Try sharing it again, or add it with the + button.',
 }
 

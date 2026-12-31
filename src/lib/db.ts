@@ -124,20 +124,22 @@ export async function putState(state: ReadingState) {
 /** Puts a book where another device left it (lib/drive). */
 export async function applyPlace(
   id: string,
-  place: { title: string; originalTitle?: string; pct: number; openedAt: number; state: ReadingState },
+  place: { title: string; originalTitle?: string; pct: number; openedAt: number; state: ReadingState; cover?: { cover: string; avatar: string } },
 ) {
   const tx = (await dbp).transaction(['books', 'state'], 'readwrite')
   const books = tx.objectStore('books')
   const meta = await books.get(id)
   if (meta) {
-    const { originalTitle: _, preview, ...rest } = meta
-    const { title, originalTitle, pct: progress, openedAt, state } = place
+    const { originalTitle: _, customCover, preview, ...rest } = meta
+    const { title, originalTitle, pct: progress, openedAt, state, cover } = place
     await books.put({
       ...rest,
       title,
       ...(originalTitle ? { originalTitle } : {}),
       progress,
       openedAt: openedAt || null,
+      // the reader's own cover goes along; one from the book's file stays
+      ...(cover ? { ...cover, customCover: true as const } : customCover ? { cover: null, avatar: null } : {}),
       // Home draws a new preview when the place has moved
       ...(preview?.seg === state.seg ? { preview } : {}),
     })
@@ -189,6 +191,18 @@ export async function renameBook(id: string, title: string) {
   if (!meta || !next) return
   const { originalTitle = meta.title, ...rest } = meta
   await db.put('books', next === originalTitle ? { ...rest, title: next } : { ...rest, title: next, originalTitle })
+  changed()
+}
+
+/** Puts a picture of the reader's own on a book without a cover, or takes it off again. */
+export async function setCover(id: string, pic: { cover: string; avatar: string } | null) {
+  const tx = (await dbp).transaction('books', 'readwrite')
+  const meta = await tx.store.get(id)
+  if (meta && (!meta.cover || meta.customCover)) {
+    const { customCover: _, ...rest } = meta
+    await tx.store.put({ ...rest, ...(pic ? { ...pic, customCover: true as const } : { cover: null, avatar: null }) })
+  }
+  await tx.done
   changed()
 }
 

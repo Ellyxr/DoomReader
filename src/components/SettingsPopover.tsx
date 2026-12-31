@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react'
-import { Link, ScanQrCode, Smartphone } from 'lucide-react'
+import { Link, Minus, Plus, ScanQrCode, Smartphone } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
 import { toast } from 'sonner'
 
+import { ColorDots } from '@/components/ColorDots'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { clampSize, FONT_SIZE, setPref, usePrefs, type Prefs } from '@/hooks/prefs'
 import type { AutoScroll } from '@/hooks/useAutoScroll'
+import { ACCENTS } from '@/lib/accents'
 import { downloadDictionary, useDictStatus } from '@/lib/dictionary'
 import { addCustomFont, FONT_ACCEPT, removeCustomFont, useCustomFont } from '@/lib/fonts'
+import { MAX_GOAL, setGoal, useStreak } from '@/lib/streak'
 import { MAX_SHORTCUTS, useShortcuts } from '@/lib/shortcuts'
 import { canBadge } from '@/lib/widgets'
 
-type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view' | 'paper' | 'highlight' | 'sort'>
+type Choice = Exclude<keyof Prefs, 'define' | 'tabBook' | 'size' | 'streakBadge' | 'view' | 'paper' | 'highlight' | 'sort' | 'accent'>
 type Option<K extends Choice> = [Prefs[K], string]
 
 const SECTIONS: { [K in Choice]: { title: string; options: Option<K>[] } } = {
@@ -32,6 +35,28 @@ const SECTIONS: { [K in Choice]: { title: string; options: Option<K>[] } } = {
       ['tight', 'Tight'],
       ['normal', 'Normal'],
       ['loose', 'Loose'],
+    ],
+  },
+  style: {
+    title: 'Post style',
+    options: [
+      ['x', 'X style'],
+      ['simple', 'Simple'],
+    ],
+  },
+  align: {
+    title: 'Alignment',
+    options: [
+      ['left', 'Left'],
+      ['justify', 'Justified'],
+    ],
+  },
+  width: {
+    title: 'Page width',
+    options: [
+      ['s', 'Narrow'],
+      ['m', 'Medium'],
+      ['l', 'Wide'],
     ],
   },
   len: {
@@ -95,10 +120,44 @@ function Segmented<K extends Choice>({ k }: { k: K }) {
   return <Pills title={title} options={options} value={prefs[k]} onChange={v => setPref(k, v)} />
 }
 
+const ACCENT_DOTS = ACCENTS.map(([k, name]) => [k, name, k === 'own' ? 'bg-(--own)' : `bg-(--tint) tint-${k}`] as const)
+
+function AccentPicker() {
+  const { accent } = usePrefs()
+  return (
+    <div>
+      <h4 className="mb-0.5 text-[13px] font-bold text-muted-foreground">Accent colour</h4>
+      <ColorDots label="Accent colour" options={ACCENT_DOTS} value={accent} onChange={v => setPref('accent', v)} />
+    </div>
+  )
+}
+
+/** Posts a day for the streak. Days already read keep the goal they had. */
+function GoalStepper() {
+  const { goal } = useStreak()
+  const step = 'grid size-8 shrink-0 place-items-center rounded-full border hover:bg-accent disabled:opacity-40'
+  return (
+    <div className="flex items-center gap-2" role="group" aria-label="Daily goal">
+      <span className="flex-1 text-[15px] leading-5">Daily goal</span>
+      <button aria-label="Fewer posts a day" className={step} disabled={goal <= 1} onClick={() => setGoal(goal - 1)}>
+        <Minus className="size-4" />
+      </button>
+      <span aria-live="polite" className="w-16 text-center text-[15px] tabular-nums">
+        {goal} {goal === 1 ? 'post' : 'posts'}
+      </span>
+      <button aria-label="More posts a day" className={step} disabled={goal >= MAX_GOAL} onClick={() => setGoal(goal + 1)}>
+        <Plus className="size-4" />
+      </button>
+    </div>
+  )
+}
+
 /**
- * Text size in px: a slider for big jumps, A buttons for one step at a time. The posts behind the popover change as it
+ * Text size: a slider for big jumps, A buttons for one step at a time. The posts behind the popover change as it
  * moves, so they are the preview.
  */
+const percent = (size: number) => Math.round((size / FONT_SIZE.default) * 100)
+
 function TextSize() {
   const { size } = usePrefs()
   const set = (n: number) => setPref('size', clampSize(n))
@@ -118,7 +177,7 @@ function TextSize() {
               {' · '}
             </>
           )}
-          {size}px
+          {percent(size)}%
         </span>
       </div>
       <div className="flex items-center gap-2.5">
@@ -137,7 +196,7 @@ function TextSize() {
           value={size}
           onChange={e => set(+e.target.value)}
           aria-labelledby="text-size"
-          aria-valuetext={`${size} pixels`}
+          aria-valuetext={`${percent(size)}%`}
           className="h-8 min-w-0 flex-1 cursor-pointer accent-primary"
         />
         <button
@@ -351,12 +410,19 @@ export function SettingsPopover({
         collisionPadding={12}
       >
         <Segmented k="theme" />
+        <AccentPicker />
         <PaperSwitch />
         {reader ? (
           <>
+            <Segmented k="style" />
             <Segmented k="len" />
             <TextSize />
             <Segmented k="spacing" />
+            <Segmented k="align" />
+            {/* a phone has no width to spare */}
+            <div className="max-[640px]:hidden">
+              <Segmented k="width" />
+            </div>
             <TypefacePicker />
             {autoScroll && onAutoScroll && (
               <Pills title="Auto-scroll" options={AUTO_SCROLL} value={autoScroll} onChange={onAutoScroll} />
@@ -374,6 +440,7 @@ export function SettingsPopover({
           </>
         ) : (
           <>
+            <GoalStepper />
             <TabBookSwitch />
             <StreakBadgeSwitch />
             {(onScan || onAddShortcut) && <LibraryActions onScan={onScan} onAddShortcut={onAddShortcut} />}

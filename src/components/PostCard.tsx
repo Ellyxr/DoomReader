@@ -99,6 +99,7 @@ export function PostShell({
   threadUp,
   threadDown,
   aside,
+  simple,
   children,
   className,
   ...rest
@@ -111,8 +112,25 @@ export function PostShell({
   threadDown?: boolean
   /** A control at the end of the name line, such as a drag handle. */
   aside?: ReactNode
+  /** Without the column for the picture; the name line only if `simple` is 'named'. */
+  simple?: boolean | 'named'
   children: ReactNode
 } & React.ComponentProps<'article'>) {
+  if (simple)
+    return (
+      <article
+        className={cn('border-b pt-3 pb-1 px-safe', threadDown && 'border-b-transparent', className)}
+        {...rest}
+      >
+        {simple === 'named' && (
+          <div className="mb-2 flex min-w-0 items-center gap-2 leading-5">
+            {avatar}
+            <span className="min-w-0 truncate font-bold">{author.title}</span>
+          </div>
+        )}
+        {children}
+      </article>
+    )
   return (
     <article
       className={cn(
@@ -193,6 +211,7 @@ export const PostCard = memo(function PostCard({
   marked,
   notes,
   solo,
+  simple,
   speaking,
   flash,
   selA,
@@ -207,6 +226,8 @@ export const PostCard = memo(function PostCard({
   notes?: Note[]
   /** In the Saved tab posts stand alone, without thread lines. */
   solo?: boolean
+  /** The book's name and picture only where a chapter starts. */
+  simple?: boolean
   /** Being read aloud. */
   speaking?: boolean
   /** Just jumped to from search. */
@@ -237,7 +258,8 @@ export const PostCard = memo(function PostCard({
     <PostShell
       data-i={post.i}
       author={author}
-      avatar={<BookAvatar title={author.title} avatar={author.avatar} />}
+      avatar={<BookAvatar title={author.title} avatar={author.avatar} className={simple ? 'size-7 text-[13px]' : undefined} />}
+      simple={simple && (post.prev ? true : 'named')}
       time={fmtTime(post.before)}
       threadUp={!solo && post.prev}
       threadDown={!solo && post.next}

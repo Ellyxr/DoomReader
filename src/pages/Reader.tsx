@@ -24,6 +24,7 @@ import { toast } from 'sonner'
 import { BookAvatar } from '@/components/BookAvatar'
 import { PinIcon } from '@/components/icons'
 import { HighlightPicker } from '@/components/HighlightPicker'
+import { useMediaControls } from '@/hooks/useMediaControls'
 import { useImporter } from '@/components/Importer'
 import { NoteComposer, type Draft } from '@/components/NoteComposer'
 import { Podcast } from '@/components/Podcast'
@@ -67,10 +68,11 @@ import {
 } from '@/lib/feed'
 import { segOfQuote } from '@/lib/highlight'
 import { markFinished, takenOff } from '@/lib/finished'
+import { pacePause, paceStep } from '@/lib/pace'
 import type { Highlight } from '@/lib/highlightColors'
 import { bookShown } from '@/lib/morph'
 import { inBookOrder, insertByBook, moved, sortByBook } from '@/lib/notes'
-import { GOAL, notePostRead } from '@/lib/streak'
+import { notePostRead } from '@/lib/streak'
 import { takePendingSync, type SyncPayload } from '@/lib/sync'
 import type { BookMeta, Chapter, Note } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -132,14 +134,14 @@ export default function Reader() {
     }
   }, [id])
 
-  if (loaded?.id !== id) return <div className="mx-auto min-h-screen max-w-[600px] min-[601px]:border-x" />
+  if (loaded?.id !== id) return <div className="mx-auto min-h-screen max-w-(--page) min-[601px]:border-x" />
   if (!loaded.book) return <NotFound />
   return <Feed key={id} meta={loaded.book.meta} chapters={loaded.book.chapters} saved={loaded.saved} />
 }
 
 function NotFound() {
   return (
-    <div className="mx-auto min-h-screen max-w-[600px] min-[601px]:border-x">
+    <div className="mx-auto min-h-screen max-w-(--page) min-[601px]:border-x">
       <div className="mx-auto max-w-[420px] px-8 py-12">
         <h3 className="mb-2 text-[31px] leading-[1.1] font-extrabold tracking-tight">This book isn't here</h3>
         <p className="mb-5 text-muted-foreground">
@@ -165,7 +167,7 @@ function Feed({
 }) {
   const prefs = usePrefs()
   const segs = useMemo(() => buildSegments(chapters), [chapters])
-  const { posts } = useMemo(() => buildPosts(segs, prefs.len), [segs, prefs.len])
+  const { posts, total } = useMemo(() => buildPosts(segs, prefs.len), [segs, prefs.len])
 
   const [tab, setTab] = useState<Tab>('feed')
   const [likes, setLikes] = useState(() => new Set(saved.likes))
@@ -339,10 +341,12 @@ function Feed({
     // not over the listening screen, where it would cover the controls
     if (made && !document.querySelector('[data-podcast]'))
       toast(made.count > 1 ? `${made.count}-day streak` : 'Streak started', {
-        description: `You read ${GOAL} posts today.`,
+        description: `You read ${made.goal} ${made.goal === 1 ? 'post' : 'posts'} today.`,
       })
   }, [])
 
+  /** Whether time spent on a post is time spent reading it. */
+  const measuring = useRef(true)
   // which post is under the header
   useEffect(() => {
     let ticking = false
@@ -355,6 +359,10 @@ function Feed({
       const i = Number(el.dataset.i)
       if (i !== live.current.cur) {
         wandered.current = true
+        const { posts, cur } = live.current
+        // a jump isn't reading
+        if (measuring.current && i > cur && i - cur <= 5) paceStep(posts[cur].before, posts[i].before, performance.now())
+        else pacePause()
         setCur(i)
         saveSoon()
         countRead(i)
@@ -638,6 +646,30 @@ function Feed({
     },
   })
 
+  const reading = autoScroll === 'off' && speech.post === null && tab === 'feed' && !draft && !sel && !card && !word
+  useEffect(() => {
+    measuring.current = reading
+    pacePause()
+    document.addEventListener('visibilitychange', pacePause)
+    return () => document.removeEventListener('visibilitychange', pacePause)
+  }, [reading])
+
+  const spokenAt = posts[speech.post ?? cur]
+  useMediaControls({
+    active: speech.post !== null,
+    playing: speech.playing,
+    title: chapterTitle || meta.title,
+    book: meta.title,
+    author: meta.author,
+    cover: meta.cover,
+    at: spokenAt?.before ?? 0,
+    total,
+    rate: speech.rate,
+    onToggle: toggleSpeech,
+    onSkip: speech.skip,
+    onStop: stopPodcast,
+  })
+
   /* ---------- continue on another device ---------- */
   const [syncing, setSyncing] = useState<SyncPayload | null>(null)
   const openSync = () => {
@@ -674,7 +706,7 @@ function Feed({
   const { pick } = useImporter()
 
   return (
-    <div className="mx-auto min-h-screen max-w-[600px] min-[601px]:border-x">
+    <div className="mx-auto min-h-screen max-w-(--page) min-[601px]:border-x">
       <header
         ref={headerRef}
         className="sticky top-[env(safe-area-inset-top,0px)] z-20 bg-header backdrop-blur-[14px]"
@@ -773,6 +805,7 @@ function Feed({
                 liked={isOn(likes, p)}
                 marked={isOn(marks, p)}
                 notes={notesByPost.get(p.i)}
+                simple={prefs.style === 'simple'}
                 speaking={speech.post === p.i}
                 flash={flash === p.i}
                 selA={marked?.post === p.i ? marked.a : undefined}
@@ -924,7 +957,7 @@ function SelectionBar({
       role="toolbar"
       aria-label="Selected passage"
       onMouseDown={e => e.preventDefault()}
-      className="fixed inset-x-0 bottom-0 mx-auto max-w-[600px] px-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] select-none"
+      className="fixed inset-x-0 bottom-0 mx-auto max-w-(--page) px-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] select-none"
       // above sonner's toasts (z-index 999999999), so one that is still fading out can't swallow a tap meant for the bar
       style={{ zIndex: 1_000_000_000 }}
     >
@@ -998,8 +1031,8 @@ function Player({
       className="fixed z-25 flex h-14 items-center gap-1 rounded-full border bg-background pr-2 pl-1.5 shadow-pop"
       style={{
         bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
-        left: 'calc(max(16px, (100vw - 600px) / 2 + 16px) + env(safe-area-inset-left, 0px))',
-        maxWidth: 'calc(min(100vw, 600px) - 32px)',
+        left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
+        maxWidth: 'calc(min(100vw, var(--page)) - 32px)',
       }}
     >
       <button
@@ -1051,8 +1084,8 @@ function AutoScrollBar({ mode, onMode }: { mode: Exclude<AutoScroll, 'off'>; onM
       className="fixed z-25 flex h-14 items-center gap-1 rounded-full border bg-background pr-2 pl-4 shadow-pop"
       style={{
         bottom: 'calc(20px + env(safe-area-inset-bottom, 0px))',
-        left: 'calc(max(16px, (100vw - 600px) / 2 + 16px) + env(safe-area-inset-left, 0px))',
-        maxWidth: 'calc(min(100vw, 600px) - 32px)',
+        left: 'calc(max(16px, (100vw - var(--page)) / 2 + 16px) + env(safe-area-inset-left, 0px))',
+        maxWidth: 'calc(min(100vw, var(--page)) - 32px)',
       }}
     >
       <b className="min-w-0 flex-1 truncate pr-1 text-[13px] font-bold">Auto-scroll</b>
@@ -1285,7 +1318,7 @@ function WelcomePost({ onOpen }: { onOpen: () => void }) {
     >
       <div className="post-text">
         <p>
-          Add an EPUB or PDF to read it as a feed.
+          Add your own book to read it as a feed.
           <span className="touch-only"> Hold a word and drag to quote it.</span>
           <span className="touch-hide"> Select words to quote them. Press j and k to move between posts.</span>
         </p>
@@ -1370,6 +1403,7 @@ function SavedList({
   marks: Set<number>
   onAction: (p: Post, a: PostAction) => void
 }) {
+  const { style } = usePrefs()
   const list = posts.filter(p => isOn(likes, p) || isOn(marks, p))
   if (!list.length)
     return (
@@ -1390,6 +1424,7 @@ function SavedList({
           liked={isOn(likes, p)}
           marked={isOn(marks, p)}
           solo
+          simple={style === 'simple'}
           onAction={onAction}
         />
       ))}

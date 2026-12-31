@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { minsLeftIn, fmtMins } from '@/lib/feed'
 import { useFinished } from '@/lib/finished'
 import { groupOf } from '@/lib/shelves'
+import { wordsPerMin } from '@/lib/pace'
 import { statsOf, useReadingDays, type StatDay } from '@/lib/streak'
 import type { BookMeta } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -46,6 +47,7 @@ function Body({ books }: { books: BookMeta[] }) {
   const { days, average, span } = statsOf(useReadingDays())
   const done = Object.values(finished).filter(Boolean)
   const year = String(days[29].date.getFullYear())
+  const wpm = wordsPerMin()
   const reading = books.filter(b => groupOf(b, finished) === 'Reading')
 
   return (
@@ -65,7 +67,10 @@ function Body({ books }: { books: BookMeta[] }) {
       <DayChart days={days} />
       {reading.length > 0 && (
         <section className="pt-7">
-          <h3 className="mb-1 text-[17px] font-extrabold">Time left</h3>
+          <div className="mb-1 flex items-baseline justify-between gap-3">
+            <h3 className="text-[17px] font-extrabold">Time left</h3>
+            {wpm && <span className="text-[13px] text-muted-foreground">Your pace: {wpm} words a minute</span>}
+          </div>
           <ul>
             {reading.map(b => {
               const mins = minsLeftIn(b)

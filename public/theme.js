@@ -7,5 +7,6 @@ try {
   document.documentElement.classList.toggle('dark', d)
   document.documentElement.classList.toggle('theme-sepia', t === 'sepia')
   document.documentElement.classList.toggle('paper', p.paper === true)
+  if (/^(slate|sage|clay|plum|ochre|stone)$/.test(p.accent)) document.documentElement.classList.add('tint-' + p.accent)
   document.documentElement.style.colorScheme = d ? 'dark' : 'light'
 } catch {}

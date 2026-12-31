@@ -1,5 +1,5 @@
 import { plainText, type Post } from '@/lib/feed'
-import { onStreakChange, readingDays, GOAL } from '@/lib/streak'
+import { goalLog, onStreakChange, readingDays } from '@/lib/streak'
 import type { BookMeta } from '@/lib/types'
 
 /**
@@ -74,7 +74,7 @@ export function publishLibrary(books: BookMeta[]) {
     .catch(() => {})
 }
 
-const publishStreak = () => putSoon('streak', () => ({ days: readingDays(), goal: GOAL }), 300)
+const publishStreak = () => putSoon('streak', () => ({ days: readingDays(), goals: goalLog() }), 300)
 
 /* ---------- the number on the app icon ---------- */
 

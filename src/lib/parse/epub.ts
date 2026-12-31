@@ -78,9 +78,10 @@ function imagesIn(el: Element, dir: string) {
   })
 }
 
-function extractChapter(src: string, dir: string, tocTitle: string | undefined, skipImg: string): Chapter | null {
-  let doc = new DOMParser().parseFromString(src, 'application/xhtml+xml')
-  if (doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(src, 'text/html')
+/** One page of a book as a chapter, or null if there is nothing to read on it. Also used for MOBI, whose pages are loose `html`. */
+export function extractChapter(src: string, dir: string, tocTitle: string | undefined, skipImg: string, html = false): Chapter | null {
+  let doc = new DOMParser().parseFromString(src, html ? 'text/html' : 'application/xhtml+xml')
+  if (!html && doc.getElementsByTagName('parsererror').length) doc = new DOMParser().parseFromString(src, 'text/html')
   const body = doc.body || doc.getElementsByTagName('body')[0]
   if (!body) return null
   const all = (body.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -125,7 +126,7 @@ function extractChapter(src: string, dir: string, tocTitle: string | undefined, 
   if (!blocks.length) return null
 
   const parts: string[] = []
-  while (blocks.length && blocks[0].k === 'h' && parts.length < 2) parts.push(textOf(blocks.shift()!.html).trim())
+  while (blocks.length && blocks[0].k === 'h' && parts.length < 2) parts.push(textOf(blocks.shift()!.html.replace(/<br>/g, ' ')).replace(/\s+/g, ' ').trim())
   let title = parts.join(': ')
   const numeral = (s: string) => /^[ivxlcdm\d]+\.?$/i.test(s.trim())
   if (!title && tocTitle) title = tocTitle
@@ -282,10 +283,10 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
  * Reads the pictures the image blocks point at, then swaps each block's zip path for a short key ("i0", "i1"…).
  * Missing, unreadable, oversized and ornament-sized pictures are dropped along with their blocks.
  */
-async function loadImages(
+export async function loadImages(
   chapters: Chapter[],
-  getFile: (p: string) => JSZip.JSZipObject | null,
-  types: Record<string, string>,
+  getFile: (p: string) => { type?: string; async(as: 'arraybuffer'): Promise<ArrayBuffer> } | null,
+  types: Record<string, string> = {},
 ): Promise<Record<string, BookImage>> {
   const images: Record<string, BookImage> = {}
   const keys = new Map<string, string | null>()
@@ -301,7 +302,7 @@ async function loadImages(
         keys.set(path, null)
         const f = keys.size <= MAX_IMAGES ? getFile(path) : null
         const ext = path.split('.').pop()?.toLowerCase() ?? ''
-        const type = /^image\//.test(types[path] ?? '') ? types[path] : IMAGE_TYPES[ext]
+        const type = f?.type ?? (/^image\//.test(types[path] ?? '') ? types[path] : IMAGE_TYPES[ext])
         if (f && type) {
           try {
             const data = await f.async('arraybuffer')
